@@ -18,9 +18,13 @@ import android.os.Process
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import com.cardashboard.app.Central
+import com.cardashboard.app.dados.EstiloCartao
 import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Desenho
+import com.cardashboard.app.painel.Destaque
+import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.ColetaService
+import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.TipoTrip
 
 /**
@@ -33,6 +37,8 @@ class CartaoService : MediaBrowserService() {
     private var faixa: AudioTrack? = null
     private var foco: AudioFocusRequest? = null
     private var modoAplicado: ModoCartao? = null
+    private val recentes = ArrayDeque<Double?>()
+    private var recenteMs = 0L
 
     private val ciclo = object : Runnable {
         override fun run() {
@@ -72,12 +78,19 @@ class CartaoService : MediaBrowserService() {
     private fun publicar() {
         val ativo = Central.config.cartaoAtivo
         aplicarModo(if (ativo) Central.config.modoCartao else null)
+        val painel = Central.painel
+        val d = Destaque(painel)
+        guardarRecente()
+        val texto = Central.config.estiloCartao == EstiloCartao.TEXTO
+        // No estilo texto, a barra de progresso da música vira a barra de consumo, parada no nível atual.
+        val duracao = if (texto) (d.maximo * 1000).toLong() else -1L
+        val posicao = if (texto) (d.nivel * duracao).toLong() else PlaybackState.PLAYBACK_POSITION_UNKNOWN
         sessao.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                     PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
                 .setState(if (ativo) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f, SystemClock.elapsedRealtime())
+                    posicao, 0f, SystemClock.elapsedRealtime())
                 .build()
         )
         if (ativo) {
@@ -86,13 +99,30 @@ class CartaoService : MediaBrowserService() {
             sessao.setMetadata(
                 MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, t.name)
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, "Consumo")
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, "${Central.carro.nome}, ${t.nome.lowercase()}")
-                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, Desenho.painel(this, Central.painel, t, claro))
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, if (!texto) "Consumo" else if (d.numero == "–") d.situacao else "${d.numero} ${d.unidade}")
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, if (texto) resumo(t) else "${Central.carro.nome}, ${t.nome.lowercase()}")
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION, duracao)
+                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,
+                        if (texto) Desenho.recente(recentes, COLUNAS, painel.trip(t).mediaKmL, claro) else Desenho.painel(this, painel, t, claro))
                     .build()
             )
         }
         if (sessao.isActive != ativo) sessao.isActive = ativo
+    }
+
+    /** O mais importante vem primeiro, porque o cartão corta textos longos. */
+    private fun resumo(t: TipoTrip): String {
+        val x = Central.painel.trip(t)
+        return "${t.sigla} méd. ${Formato.n(x.mediaKmL)} · ${Formato.curto(x.km)} km · ${Formato.curto(x.litros)} L"
+    }
+
+    /** Uma coluna a cada 10 s: o gráfico mostra os últimos 5 minutos. */
+    private fun guardarRecente() {
+        val agora = SystemClock.elapsedRealtime()
+        if (agora - recenteMs < 10_000) return
+        recenteMs = agora
+        recentes.addLast(Central.painel.takeIf { it.estado == EstadoMotor.ANDANDO }?.kmL)
+        while (recentes.size > COLUNAS) recentes.removeFirst()
     }
 
     /** M1 não toca nada, M2 toca silêncio sem pedir foco, M3 pede foco e pode pausar a música. */
@@ -130,6 +160,7 @@ class CartaoService : MediaBrowserService() {
     }
 
     private companion object {
+        const val COLUNAS = 30
         const val RAIZ = "raiz"
         const val ANDROID_AUTO = "com.google.android.projection.gearhead"
     }

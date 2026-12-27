@@ -82,7 +82,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 
 | Código | Requisito | Critério de aceite |
 | --- | --- | --- |
-| RF-10 | Mostrar o painel no cartão de mídia do Android Auto | Consumo instantâneo em barra horizontal, com a média marcada nela; média, litros e km do trip escolhido |
+| RF-10 | Mostrar o painel no cartão de mídia do Android Auto | Em centrais com cartão horizontal: consumo no título, barra de progresso no nível do consumo, média, km e litros abaixo e gráfico dos últimos 5 minutos ao fundo. O painel quadrado completo continua como opção |
 | RF-11 | Trocar entre A, B e geral pelos botões anterior e próxima | A troca aparece em até 1 s e o trip atual fica identificado |
 | RF-12 | Ligar e desligar o cartão de mídia sem parar a gravação | Ao desligar, os controles da música voltam ao cartão |
 | RF-13 | Oferecer o mesmo painel como widget | Aparece no cartão do Android Auto quando o recurso existir no celular |

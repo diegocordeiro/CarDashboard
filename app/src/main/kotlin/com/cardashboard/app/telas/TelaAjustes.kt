@@ -3,9 +3,13 @@ package com.cardashboard.app.telas
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import com.cardashboard.app.Central
+import com.cardashboard.app.dados.EstiloCartao
 import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.ColetaService
@@ -57,6 +61,8 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
             cheio(cartao(4) {
                 cheio(texto("Cartão no Android Auto", 20f, forte = true))
                 cheio(chave("Mostrar no carro", cfg.cartaoAtivo) { cfg.cartaoAtivo = it })
+                cheio(opcao("Não aparece na central?", "") { ajudaAndroidAuto() })
+                cheio(opcao("Estilo", cfg.estiloCartao.nome) { escolher("Estilo do cartão", EstiloCartao.entries.map { it.nome }) { cfg.estiloCartao = EstiloCartao.entries[it]; recarregar() } })
                 cheio(opcao("Modo", cfg.modoCartao.nome) { escolher("Modo do cartão", ModoCartao.entries.map { it.nome }) { cfg.modoCartao = ModoCartao.entries[it]; recarregar() } })
                 val s = listOf(1, 2, 3, 5)
                 cheio(opcao("Atualizar a cada", "${cfg.intervaloCartaoS} s") { escolher("Intervalo", s.map { "$it s" }) { cfg.intervaloCartaoS = s[it]; recarregar() } })
@@ -70,6 +76,15 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
         peso(texto(nome, 17f))
         addView(botao("−", altura = 48) { mudar(-1) }.apply { contentDescription = "Diminuir $nome" }, dp(52), dp(48)); addView(v)
         addView(botao("+", altura = 48) { mudar(1) }.apply { contentDescription = "Aumentar $nome" }, dp(52), dp(48))
+    }
+
+    private fun ajudaAndroidAuto() = tela.avisar(
+        "Liberar no Android Auto",
+        "1. Toque em Abrir e entre em Configurações adicionais no app.\n2. No fim da lista, toque 10 vezes em Versão e aceite.\n3. No menu de três pontos, abra Configurações do desenvolvedor e marque Fontes desconhecidas.\n4. Volte, abra Personalizar tela de início e marque CarDashboard.\n5. Desconecte e conecte o celular ao carro.",
+        "Abrir", "Fechar",
+    ) {
+        try { tela.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.google.android.projection.gearhead"))) }
+        catch (e: android.content.ActivityNotFoundException) { tela.avisar("Android Auto não encontrado", "Procure por Android Auto nas configurações do celular.") }
     }
 
     private fun trocar() {
