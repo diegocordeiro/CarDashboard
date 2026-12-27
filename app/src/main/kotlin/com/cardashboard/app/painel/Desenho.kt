@@ -108,6 +108,24 @@ object Desenho {
         return bmp
     }
 
+    /** Bloco com dois valores empilhados, cada um com a unidade ao lado. */
+    fun blocoDuplo(ctx: Context, cima: Pair<String, String>, baixo: Pair<String, String>, lado: Int = 320): Bitmap {
+        val bmp = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp).apply { drawColor(NOITE.fundo); scale(lado / 320f, lado / 320f) }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fontes.forte(ctx) }
+        for ((par, base) in listOf(cima to 142f, baixo to 268f)) {
+            val (numero, unidade) = par
+            var tam = 118f
+            fun largura(): Float { p.textSize = tam; val n = p.measureText(numero); p.textSize = tam * 0.5f; return n + tam * 0.1f + p.measureText(unidade) }
+            val w = largura(); if (w > 284f) tam *= 284f / w
+            val x = (320f - largura()) / 2
+            p.textSize = tam; p.color = NOITE.texto; c.drawText(numero, x, base, p)
+            val fim = x + p.measureText(numero) + tam * 0.1f
+            p.textSize = tam * 0.5f; p.color = NOITE.suave; c.drawText(unidade, fim, base, p)
+        }
+        return bmp
+    }
+
     /** Painel quadrado para o cartão do Android Auto e o widget. Uma barra e três números (RNF-03). */
     fun painel(ctx: Context, dados: Painel, tipo: TipoTrip, claro: Boolean, lado: Int = 512): Bitmap {
         val cores = if (claro) DIA else NOITE

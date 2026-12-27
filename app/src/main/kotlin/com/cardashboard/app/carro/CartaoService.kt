@@ -145,7 +145,7 @@ class CartaoService : MediaBrowserService() {
         })
     }
 
-    /** Uma aba por trip e, dentro dela, cinco blocos grandes, que o Android Auto mostra sem escurecer. */
+    /** Uma aba por trip e, dentro dela, quatro blocos grandes, que o Android Auto mostra sem escurecer. */
     override fun onLoadChildren(id: String, resultado: Result<MutableList<MediaItem>>) {
         val t = TipoTrip.entries.firstOrNull { ABA + it.name == id }
         resultado.sendResult(when {
@@ -165,8 +165,8 @@ class CartaoService : MediaBrowserService() {
         return listOf(
             item("agora", d.situacao ?: "km/L agora", Desenho.bloco(this, d.numero, NOITE.texto, d, x.mediaKmL)),
             item("media", "km/L de média", Desenho.bloco(this, Formato.n(x.mediaKmL), NOITE.media)),
-            item("litros", "litros", Desenho.bloco(this, Formato.curto(x.litros), NOITE.texto)),
-            item("km", "km", Desenho.bloco(this, Formato.curto(x.km), NOITE.texto)),
+            // Km e litros dividem um bloco: a central da ix35 mostra quatro por linha, e um quinto exigiria rolar.
+            item("percurso", "km e litros", Desenho.blocoDuplo(this, Formato.curto(x.km) to "km", Formato.curto(x.litros) to "L")),
             // A autonomia é do tanque, então o valor é o mesmo em todas as abas.
             Formato.autonomia(Central.painel).let {
                 item("autonomia", if (it == null) "Registre tanque cheio" else "km de autonomia", Desenho.bloco(this, it ?: "–", NOITE.corte))
