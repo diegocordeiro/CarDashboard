@@ -74,6 +74,31 @@ object Desenho {
         }
     }
 
+    /**
+     * Fundo do cartão horizontal: só colunas do consumo recente, sem texto, porque o Android Auto
+     * recorta a imagem e escreve por cima. Laranja fica abaixo da média; os vãos são trechos sem dados.
+     */
+    fun recente(valores: List<Double?>, colunas: Int, media: Double?, claro: Boolean, lado: Int = 512): Bitmap {
+        val cores = if (claro) DIA else NOITE
+        val bmp = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp).apply { drawColor(cores.fundo) }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val passo = lado / colunas.toFloat()
+        val base = lado * 0.92f; val altura = lado * 0.78f
+        fun y(v: Double) = base - altura * (v / 20).coerceIn(0.03, 1.0).toFloat()
+        valores.takeLast(colunas).let { v ->
+            val inicio = colunas - v.size
+            v.forEachIndexed { i, k ->
+                if (k == null) return@forEachIndexed
+                val x = (inicio + i) * passo
+                p.color = if (media != null && k < media) cores.media else cores.barra
+                c.drawRoundRect(x + passo * 0.12f, y(k), x + passo * 0.88f, base, 4f, 4f, p)
+            }
+        }
+        if (media != null) { p.color = cores.texto; c.drawRect(0f, y(media) - 2, lado.toFloat(), y(media) + 2, p) }
+        return bmp
+    }
+
     /** Painel quadrado para o cartão do Android Auto e o widget. Uma barra e três números (RNF-03). */
     fun painel(ctx: Context, dados: Painel, tipo: TipoTrip, claro: Boolean, lado: Int = 512): Bitmap {
         val cores = if (claro) DIA else NOITE
