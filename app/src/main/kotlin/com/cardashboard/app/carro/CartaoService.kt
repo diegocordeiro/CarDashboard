@@ -165,11 +165,12 @@ class CartaoService : MediaBrowserService() {
         return listOf(
             item("agora", d.situacao ?: "km/L agora", Desenho.bloco(this, d.numero, NOITE.texto, d, x.mediaKmL)),
             item("media", "km/L de média", Desenho.bloco(this, Formato.n(x.mediaKmL), NOITE.media)),
-            // Km e litros dividem um bloco: a central da ix35 mostra quatro por linha, e um quinto exigiria rolar.
-            item("percurso", "km e litros", Desenho.blocoDuplo(this, Formato.curto(x.km) to "km", Formato.curto(x.litros) to "L")),
-            // A autonomia é do tanque, então o valor é o mesmo em todas as abas.
+            item("km", "km", Desenho.bloco(this, Formato.curto(x.km), NOITE.texto)),
+            // Dois valores em um bloco: a central da ix35 mostra quatro por linha, e um quinto exigiria rolar.
+            // A autonomia é do tanque, então é igual em todas as abas; os litros são do trip.
             Formato.autonomia(Central.painel).let {
-                item("autonomia", if (it == null) "Registre tanque cheio" else "km de autonomia", Desenho.bloco(this, it ?: "–", NOITE.corte))
+                item("tanque", if (it == null) "litros gastos" else "resta / gastou",
+                    Desenho.blocoDuplo(this, (it ?: "–") to "km", NOITE.corte, Formato.curto(x.litros) to "L", NOITE.barra))
             },
         )
     }
