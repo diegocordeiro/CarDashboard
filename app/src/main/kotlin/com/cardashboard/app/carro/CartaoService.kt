@@ -10,6 +10,7 @@ import android.media.MediaMetadata
 import android.media.browse.MediaBrowser.MediaItem
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -22,6 +23,7 @@ import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Desenho
 import com.cardashboard.app.painel.Destaque
 import com.cardashboard.app.painel.Formato
+import com.cardashboard.app.painel.NOITE
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.nucleo.contratos.TipoTrip
 
@@ -35,10 +37,13 @@ class CartaoService : MediaBrowserService() {
     private var faixa: AudioTrack? = null
     private var foco: AudioFocusRequest? = null
     private var modoAplicado: ModoCartao? = null
+    private var blocosMs = 0L
+    private var blocosVistos = emptyMap<TipoTrip, String>()
 
     private val ciclo = object : Runnable {
         override fun run() {
             publicar()
+            atualizarBlocos()
             relogio.postDelayed(this, Central.config.intervaloCartaoS * 1000L)
         }
     }
@@ -52,7 +57,7 @@ class CartaoService : MediaBrowserService() {
                 override fun onStop() = onPause()
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     Central.config.cartaoAtivo = true
-                    trocar(TipoTrip.entries.firstOrNull { it.name == mediaId } ?: TipoTrip.A)
+                    trocar(TipoTrip.entries.firstOrNull { it.name == mediaId?.substringBefore('/') } ?: TipoTrip.A)
                 }
             })
         }
@@ -99,7 +104,7 @@ class CartaoService : MediaBrowserService() {
     /** O mais importante vem primeiro, porque o cartão corta textos longos. */
     private fun resumo(t: TipoTrip): String {
         val x = Central.painel.trip(t)
-        return "${t.sigla} · ${Formato.curto(x.km)} km · ${Formato.curto(x.litros)} L"
+        return "média ${Formato.n(x.mediaKmL)} · ${Formato.curto(x.km)} km · ${Formato.curto(x.litros)} L"
     }
 
     /** Sem número para mostrar, diz o que falta em vez de deixar traços. */
@@ -134,17 +139,52 @@ class CartaoService : MediaBrowserService() {
         if (!permitido) return null
         // O Android Auto acabou de abrir: é a segunda chance de iniciar a gravação sozinho.
         if (pacote == ANDROID_AUTO && Central.config.conectarSozinho) ColetaService.iniciar(this)
-        return BrowserRoot(RAIZ, null)
+        return BrowserRoot(RAIZ, Bundle().apply {
+            putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1) // lista
+            putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2) // grade de blocos
+        })
     }
 
+    /** Uma aba por trip e, dentro dela, quatro blocos grandes, que o Android Auto mostra sem escurecer. */
     override fun onLoadChildren(id: String, resultado: Result<MutableList<MediaItem>>) {
-        resultado.sendResult(if (id != RAIZ) mutableListOf() else TipoTrip.entries.map {
-            MediaItem(MediaDescription.Builder().setMediaId(it.name).setTitle(if (it == TipoTrip.GERAL) "Geral" else "Trip ${it.sigla}").setSubtitle(it.nome).build(), MediaItem.FLAG_PLAYABLE)
+        val t = TipoTrip.entries.firstOrNull { ABA + it.name == id }
+        resultado.sendResult(when {
+            id == RAIZ -> TipoTrip.entries.map {
+                MediaItem(MediaDescription.Builder().setMediaId(ABA + it.name).setTitle(if (it == TipoTrip.GERAL) "Geral" else "Trip ${it.sigla}").build(), MediaItem.FLAG_BROWSABLE)
+            }
+            t != null -> blocos(t)
+            else -> emptyList()
         }.toMutableList())
+    }
+
+    private fun blocos(t: TipoTrip): List<MediaItem> {
+        val d = Destaque(Central.painel)
+        val x = Central.painel.trip(t)
+        fun item(id: String, titulo: String, imagem: Bitmap) =
+            MediaItem(MediaDescription.Builder().setMediaId("${t.name}/$id").setTitle(titulo).setIconBitmap(imagem).build(), MediaItem.FLAG_PLAYABLE)
+        return listOf(
+            item("agora", d.situacao ?: "km/L agora", Desenho.bloco(this, d.numero, NOITE.texto, d, x.mediaKmL)),
+            item("media", "km/L de média", Desenho.bloco(this, Formato.n(x.mediaKmL), NOITE.media)),
+            item("litros", "litros", Desenho.bloco(this, Formato.curto(x.litros), NOITE.texto)),
+            item("km", "km", Desenho.bloco(this, Formato.curto(x.km), NOITE.texto)),
+        )
+    }
+
+    /** Redesenha os blocos só quando algum número mudou e no máximo a cada 5 s, para a tela não piscar. */
+    private fun atualizarBlocos() {
+        val agora = SystemClock.elapsedRealtime()
+        if (agora - blocosMs < 5_000) return
+        val p = Central.painel; val d = Destaque(p)
+        val atual = TipoTrip.entries.associateWith { t ->
+            val x = p.trip(t); "${d.numero}${d.situacao}|${Formato.n(x.mediaKmL)}|${Formato.curto(x.litros)}|${Formato.curto(x.km)}"
+        }
+        atual.filter { (t, v) -> blocosVistos[t] != v }.keys.forEach { notifyChildrenChanged(ABA + it.name) }
+        blocosVistos = atual; blocosMs = agora
     }
 
     private companion object {
         const val RAIZ = "raiz"
+        const val ABA = "aba/"
         const val ANDROID_AUTO = "com.google.android.projection.gearhead"
     }
 }

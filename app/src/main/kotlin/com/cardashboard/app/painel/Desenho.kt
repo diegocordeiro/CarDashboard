@@ -16,6 +16,9 @@ class Cores(val fundo: Int, val texto: Int, val suave: Int, val trilho: Int, val
 val NOITE = Cores(0xFF0A0E12.toInt(), 0xFFF2F5F7.toInt(), 0xFFB7C2CC.toInt(), 0xFF26313B.toInt(), 0xFF4FB3FF.toInt(), 0xFFFFB454.toInt(), 0xFF5FD6B4.toInt())
 val DIA = Cores(0xFFFFFFFF.toInt(), 0xFF10161B.toInt(), 0xFF4A5661.toInt(), 0xFFD5DCE2.toInt(), 0xFF0B6BB8.toInt(), 0xFFA34E00.toInt(), 0xFF0B7A5B.toInt())
 
+/** Tons claros: no cartão da tela inicial, o Android Auto reduz a imagem a cerca de um terço da força. */
+val CARTAO = Cores(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF36424D.toInt(), 0xFFB8ECFF.toInt(), 0xFFFFD21F.toInt(), 0xFF8DFFD9.toInt())
+
 object Fontes {
     private var media: Typeface? = null
     private var forte: Typeface? = null
@@ -76,20 +79,28 @@ object Desenho {
 
     /**
      * Imagem do cartão de mídia. O Android Auto corta as laterais e escreve na metade de baixo;
-     * por isso barra e média ficam só no centro da metade de cima. Medidas tiradas da central da ix35.
+     * por isso a barra e o nome do trip ficam só no centro da metade de cima. Os números vão no texto. Medidas tiradas da central da ix35.
      */
     fun cartao(ctx: Context, dados: Painel, tipo: TipoTrip, lado: Int = 512): Bitmap {
-        // Sempre escuro: o texto que o Android Auto escreve por cima é branco.
-        val cores = NOITE
+        val cores = CARTAO
         val bmp = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp).apply { drawColor(cores.fundo); scale(lado / 512f, lado / 512f) }
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val media = dados.trip(tipo).mediaKmL
-        barra(c, RectF(82f, 92f, 430f, 156f), Destaque(dados), media, cores, p)
-        p.color = cores.media; p.typeface = Fontes.forte(ctx); p.textSize = 40f
-        val s = "média ${Formato.n(media)}"
-        val w = p.measureText(s); if (w > 348f) p.textSize *= 348f / w
-        c.drawText(s, 82f, 216f, p)
+        barra(c, RectF(82f, 98f, 430f, 184f), Destaque(dados), dados.trip(tipo).mediaKmL, cores, p)
+        p.color = cores.texto; p.typeface = Fontes.forte(ctx); p.textSize = 42f
+        c.drawText(tipo.nome, 82f, 254f, p)
+        return bmp
+    }
+
+    /** Bloco da tela interna da central: um número que ocupa toda a largura. Com [destaque], desenha a barra embaixo. */
+    fun bloco(ctx: Context, numero: String, cor: Int, destaque: Destaque? = null, media: Double? = null, lado: Int = 320): Bitmap {
+        val bmp = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp).apply { drawColor(NOITE.fundo); scale(lado / 320f, lado / 320f) }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fontes.forte(ctx); color = cor; textAlign = Paint.Align.CENTER; textSize = 170f }
+        val w = p.measureText(numero); if (w > 280f) p.textSize *= 280f / w
+        val meio = if (destaque == null) 160f else 130f
+        c.drawText(numero, 160f, meio - (p.ascent() + p.descent()) / 2, p)
+        destaque?.let { barra(c, RectF(24f, 236f, 296f, 280f), it, media, NOITE, p) }
         return bmp
     }
 

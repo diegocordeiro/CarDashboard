@@ -17,3 +17,5 @@ Marcha lenta: cerca de 900 rpm, 31 kPa e 40 °C. A fórmula MAP dá 1,6 L/h com 
 - O layout com painel quadrado e com linha de tempo foi reprovado: parecia app de áudio, com botões sobre os dados.
 - Novo layout aprovado em mockup (proposta B). O botão de pausar é do Android Auto e não pode ser removido.
 - PA-03, PA-05 e PA-06: a testar. PA-04 mudou: a troca de trip é feita na lista (RF-11).
+- Layout B aprovado na tela inicial. O Android Auto reduz a imagem do cartão a cerca de um terço da força, o que apaga as cores; os textos não são afetados. Por isso o cartão usa tons claros próprios.
+- A tela de reprodução em tamanho cheio foi reprovada: a imagem é pequena. As abas com blocos (RF-11) são a alternativa dentro da categoria de mídia; a testar, inclusive se piscam ao atualizar.
