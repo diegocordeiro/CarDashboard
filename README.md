@@ -22,7 +22,15 @@ App Android que lê um ELM327 Bluetooth, calcula o consumo do carro e mostra o r
 5. Em **Ajustes > Editar carro**, escolha o Bluetooth da central, para o app conectar sozinho.
 6. No Android, deixe a bateria do app como **Sem restrições**.
 
-O APK do GitHub é assinado com uma chave temporária. Para atualizar, talvez seja preciso desinstalar a versão anterior, o que apaga os dados.
+Para atualizar, instale o APK novo por cima do antigo. **Não desinstale**: isso apaga o histórico, que fica só no celular.
+
+## Assinatura
+
+O Android só atualiza um app se o APK novo tiver a mesma assinatura. A chave fica no segredo `ASSINATURA` do GitHub (Settings > Secrets and variables > Actions), no formato `senha:keystore em base64`.
+
+- Sem o segredo, a compilação roda os testes, mas não publica APK.
+- A compilação falha se a assinatura for diferente da registrada em `app/assinatura.sha256`.
+- Guarde uma cópia do segredo fora do GitHub, que não permite lê-lo de volta. Sem ela, não há como atualizar o app sem perder os dados.
 
 ## Ver no Android Auto
 

@@ -36,9 +36,9 @@ Cada pacote tem um único agente responsável por vez.
 
 ## Comandos
 
-- Tudo: `./gradlew test assembleDebug lint`
+- Tudo: `./gradlew test assembleDebug assembleRelease lint`
 - Só o núcleo: `./gradlew :nucleo:test`
-- Instalar: `./gradlew installDebug`
+- Instalar a versão de desenvolvimento, separada da real: `./gradlew installDebug`
 
 ## Regras invioláveis
 
@@ -49,6 +49,8 @@ Cada pacote tem um único agente responsável por vez.
 - O percentual de etanol na gasolina é configurável (RF-20). Cada abastecimento grava uma cópia do valor vigente. Mudar o ajuste nunca recalcula abastecimentos, viagens ou o que já está no tanque.
 - O nome do carro, o tanque e o motor vêm do cadastro (RF-21). Não fixe valores da ix35 no código.
 - Dados simulados ficam no carro "Simulação", nunca em um carro real.
+- Não troque o `applicationId`, a chave de assinatura nem `app/assinatura.sha256`: isso impede a atualização e o motorista perde o histórico. Nunca grave chaves ou senhas no repositório.
+- Mudança nas tabelas exige aumentar a versão do banco e migrar os dados em `onUpgrade`, com teste. Nunca apague tabelas para recriar.
 - Nenhum elemento pisca na tela do carro. No máximo 1 gráfico e 3 números.
 
 ## Fluxo dos agentes
