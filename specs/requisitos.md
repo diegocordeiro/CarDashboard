@@ -82,8 +82,8 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 
 | Código | Requisito | Critério de aceite |
 | --- | --- | --- |
-| RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Barra e média na metade de cima, sem nada por cima; consumo instantâneo como título; trip, km e litros abaixo. Sem linha de tempo, anterior e próxima |
-| RF-11 | Trocar entre A, B e geral na lista que aparece ao abrir o app na central | A troca aparece em até 1 s e o trip atual fica identificado |
+| RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Consumo instantâneo como título e, abaixo, média, km e litros, tudo em texto do Android Auto. Barra com a marca da média, trip e autonomia na metade de cima, em tons claros. Sem linha de tempo, anterior e próxima |
+| RF-11 | Mostrar A, B e geral em abas ao abrir o app na central, com blocos grandes: agora, média, litros, km e autonomia | Tocar em um bloco leva aquele trip para o cartão da tela inicial; os números se atualizam em até 5 s, sem piscar |
 | RF-12 | Ligar e desligar o cartão de mídia sem parar a gravação | Ao desligar, os controles da música voltam ao cartão |
 | RF-13 | Oferecer o mesmo painel como widget | Aparece no cartão do Android Auto quando o recurso existir no celular |
 
@@ -135,7 +135,7 @@ As metas são propostas iniciais e devem ser revistas após o teste no carro.
 | --- | --- | --- |
 | RNF-01 | Precisão | Erro de litros de até 5% contra a bomba após 3 tanques cheios |
 | RNF-02 | Atualização | Velocidade e ar lidos ao menos 1 vez por segundo; cartão atualizado a cada 1 a 3 s |
-| RNF-03 | Segurança ao dirigir | No máximo 1 gráfico e 3 números; nada pisca e nada exige digitação |
+| RNF-03 | Segurança ao dirigir | No máximo 1 gráfico, o consumo instantâneo e 4 números (média, litros, km e autonomia); nada pisca e nada exige digitação |
 | RNF-04 | Legibilidade | Tema claro e escuro, contraste mínimo de 4,5:1, sem depender só da cor |
 | RNF-05 | Só leitura | O app nunca apaga falhas nem envia comandos que alterem o carro |
 | RNF-06 | Confiabilidade | Se o app fechar, perde no máximo 10 s de dados |
