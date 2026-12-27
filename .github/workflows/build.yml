@@ -1,7 +1,9 @@
 name: Build
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -12,6 +14,42 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew test assembleDebug lint --stacktrace
+
+      - name: Preparar assinatura
+        id: chave
+        env:
+          ASSINATURA: ${{ secrets.ASSINATURA }}
+        run: |
+          if [ -z "$ASSINATURA" ]; then
+            echo "::warning::Segredo ASSINATURA ausente. Os testes rodam, mas nenhum APK sera publicado."
+            exit 0
+          fi
+          limpo=$(printf '%s' "$ASSINATURA" | tr -d '[:space:]')
+          senha=${limpo%%:*}
+          echo "::add-mask::$senha"
+          umask 077
+          printf '%s' "${limpo#*:}" | base64 -d > "$RUNNER_TEMP/chave.p12"
+          SENHA="$senha" keytool -list -keystore "$RUNNER_TEMP/chave.p12" -storepass:env SENHA > /dev/null \
+            || { echo "::error::O segredo ASSINATURA esta incompleto. Cole o arquivo inteiro de novo."; exit 1; }
+          echo "arquivo=$RUNNER_TEMP/chave.p12" >> "$GITHUB_OUTPUT"
+          echo "senha=$senha" >> "$GITHUB_OUTPUT"
+
+      - run: ./gradlew test assembleDebug assembleRelease lint --stacktrace
+        env:
+          CHAVE_ARQUIVO: ${{ steps.chave.outputs.arquivo }}
+          CHAVE_SENHA: ${{ steps.chave.outputs.senha }}
+
+      - name: Conferir assinatura
+        if: steps.chave.outputs.arquivo != ''
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          lida=$("$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          esperada=$(cat app/assinatura.sha256)
+          [ -n "$lida" ] && [ "$lida" = "$esperada" ] || { echo "::error::Assinatura diferente da registrada. APK nao publicado."; exit 1; }
+          mv app/build/outputs/apk/release/app-release.apk "CarDashboard-${{ github.run_number }}.apk"
+
       - uses: actions/upload-artifact@v4
-        with: { name: CarDashboard-apk, path: app/build/outputs/apk/debug/*.apk }
+        if: steps.chave.outputs.arquivo != ''
+        with: { name: CarDashboard-apk, path: "CarDashboard-*.apk", if-no-files-found: error }
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/chave.p12"

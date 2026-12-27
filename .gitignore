@@ -9,3 +9,5 @@ local.properties
 *.keystore
 .claude/settings.local.json
 .claude/worktrees/
+*.p12
+*ASSINATURA*.txt
