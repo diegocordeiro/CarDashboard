@@ -145,7 +145,7 @@ class CartaoService : MediaBrowserService() {
         })
     }
 
-    /** Uma aba por trip e, dentro dela, quatro blocos grandes, que o Android Auto mostra sem escurecer. */
+    /** Uma aba por trip e, dentro dela, cinco blocos grandes, que o Android Auto mostra sem escurecer. */
     override fun onLoadChildren(id: String, resultado: Result<MutableList<MediaItem>>) {
         val t = TipoTrip.entries.firstOrNull { ABA + it.name == id }
         resultado.sendResult(when {
@@ -167,6 +167,10 @@ class CartaoService : MediaBrowserService() {
             item("media", "km/L de média", Desenho.bloco(this, Formato.n(x.mediaKmL), NOITE.media)),
             item("litros", "litros", Desenho.bloco(this, Formato.curto(x.litros), NOITE.texto)),
             item("km", "km", Desenho.bloco(this, Formato.curto(x.km), NOITE.texto)),
+            // A autonomia é do tanque, então o valor é o mesmo em todas as abas.
+            Formato.autonomia(Central.painel).let {
+                item("autonomia", if (it == null) "Registre tanque cheio" else "km de autonomia", Desenho.bloco(this, it ?: "–", NOITE.corte))
+            },
         )
     }
 
@@ -176,7 +180,7 @@ class CartaoService : MediaBrowserService() {
         if (agora - blocosMs < 5_000) return
         val p = Central.painel; val d = Destaque(p)
         val atual = TipoTrip.entries.associateWith { t ->
-            val x = p.trip(t); "${d.numero}${d.situacao}|${Formato.n(x.mediaKmL)}|${Formato.curto(x.litros)}|${Formato.curto(x.km)}"
+            val x = p.trip(t); "${d.numero}${d.situacao}|${Formato.n(x.mediaKmL)}|${Formato.curto(x.litros)}|${Formato.curto(x.km)}|${Formato.autonomia(p)}"
         }
         atual.filter { (t, v) -> blocosVistos[t] != v }.keys.forEach { notifyChildrenChanged(ABA + it.name) }
         blocosVistos = atual; blocosMs = agora

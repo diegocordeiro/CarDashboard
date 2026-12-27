@@ -31,6 +31,8 @@ object Formato {
     fun n(v: Double?, casas: Int = 1): String = if (v == null) "–" else "%,.${casas}f".format(BR, v)
     /** Uma casa enquanto cabe: 42,1 / 263 / 4.079. */
     fun curto(v: Double?): String = n(v, if ((v ?: 0.0) >= 99.95) 0 else 1)
+    /** Arredonda para 10 km, porque é uma estimativa. Nulo sem tanque cheio de referência. */
+    fun autonomia(p: Painel): String? = p.autonomiaKm?.let { n(Math.round(it / 10) * 10.0, 0) }
     fun reais(v: Double?, casas: Int = 2): String = "R$ " + n(v, casas)
 }
 
@@ -88,7 +90,9 @@ object Desenho {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         barra(c, RectF(82f, 98f, 430f, 184f), Destaque(dados), dados.trip(tipo).mediaKmL, cores, p)
         p.color = cores.texto; p.typeface = Fontes.forte(ctx); p.textSize = 42f
-        c.drawText(tipo.nome, 82f, 254f, p)
+        val s = Formato.autonomia(dados)?.let { "${tipo.sigla} · resta $it km" } ?: tipo.nome
+        val w = p.measureText(s); if (w > 348f) p.textSize *= 348f / w
+        c.drawText(s, 82f, 254f, p)
         return bmp
     }
 

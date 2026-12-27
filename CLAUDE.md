@@ -51,7 +51,7 @@ Cada pacote tem um único agente responsável por vez.
 - Dados simulados ficam no carro "Simulação", nunca em um carro real.
 - Não troque o `applicationId`, a chave de assinatura nem `app/assinatura.sha256`: isso impede a atualização e o motorista perde o histórico. Nunca grave chaves ou senhas no repositório.
 - Mudança nas tabelas exige aumentar a versão do banco e migrar os dados em `onUpgrade`, com teste. Nunca apague tabelas para recriar.
-- Nenhum elemento pisca na tela do carro. No máximo 1 gráfico e 3 números.
+- Nenhum elemento pisca na tela do carro. No máximo 1 gráfico, o consumo instantâneo e 4 números: média, litros, km e autonomia.
 
 ## Fluxo dos agentes
 
