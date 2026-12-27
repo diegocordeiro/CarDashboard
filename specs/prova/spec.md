@@ -45,7 +45,7 @@ O modo e o intervalo de atualização (1, 2, 3 ou 5 s) são escolhidos na tela d
 - **PA-01:** o app aparece na lista de apps do Android Auto.
 - **PA-02:** o painel aparece no cartão ao lado do mapa.
 - **PA-03:** a imagem é atualizada por 10 min sem travar nem piscar. Registrar o menor intervalo estável.
-- **PA-04:** anterior e próxima trocam a etiqueta entre A, B e GERAL em até 1 s.
+- **PA-04:** a lista do app na central troca entre A, B e geral em até 1 s.
 - **PA-05:** registrar o que acontece com o Spotify, ou outro player, tocando em cada modo: continua, pausa ou toma o cartão.
 - **PA-06:** ao desligar o modo no celular, o cartão volta para a música.
 
