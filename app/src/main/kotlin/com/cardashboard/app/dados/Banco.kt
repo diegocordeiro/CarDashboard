@@ -1,0 +1,118 @@
+package com.cardashboard.app.dados
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.cardashboard.nucleo.contratos.Abastecimento
+import com.cardashboard.nucleo.contratos.Carro
+import com.cardashboard.nucleo.contratos.Combustivel
+import com.cardashboard.nucleo.contratos.Trip
+import com.cardashboard.nucleo.trips.EstadoCarro
+
+data class ViagemSalva(val id: Long, val fimMs: Long, val trip: Trip)
+data class AbastecimentoSalvo(val id: Long, val dados: Abastecimento, /** Só o último guarda o estado anterior. */ val antes: EstadoCarro?)
+
+class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 1) {
+    init { setWriteAheadLoggingEnabled(true) }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE carro(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tanque REAL, cilindrada REAL NOT NULL, calibracao REAL NOT NULL, fator REAL NOT NULL, bluetooth TEXT, estado TEXT)")
+        db.execSQL("CREATE TABLE abastecimento(id INTEGER PRIMARY KEY AUTOINCREMENT, carro INTEGER NOT NULL, t INTEGER NOT NULL, litros REAL NOT NULL, combustivel TEXT NOT NULL, preco REAL NOT NULL, encheu INTEGER NOT NULL, etanol REAL NOT NULL, antes TEXT)")
+        // tipo: A = viagem, B = tanque
+        db.execSQL("CREATE TABLE viagem(id INTEGER PRIMARY KEY AUTOINCREMENT, carro INTEGER NOT NULL, tipo TEXT NOT NULL, inicio INTEGER NOT NULL, fim INTEGER NOT NULL, km REAL NOT NULL, litros REAL NOT NULL, custo REAL NOT NULL)")
+        db.execSQL("CREATE TABLE amostra(carro INTEGER NOT NULL, t INTEGER NOT NULL, kml REAL NOT NULL)")
+        db.execSQL("CREATE INDEX i_viagem ON viagem(carro, tipo, fim)")
+        db.execSQL("CREATE INDEX i_amostra ON amostra(carro, t)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) = Unit
+
+    private fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
+        readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
+
+    // Carros
+
+    fun carros(): List<Carro> = consultar("SELECT id,nome,tanque,cilindrada,calibracao,fator,bluetooth FROM carro ORDER BY id") {
+        Carro(it.getLong(0), it.getString(1), if (it.isNull(2)) null else it.getDouble(2), it.getDouble(3), it.getDouble(4), it.getDouble(5), it.getString(6))
+    }
+
+    fun salvarCarro(c: Carro): Long {
+        val v = ContentValues().apply {
+            put("nome", c.nome); put("tanque", c.tanqueL); put("cilindrada", c.cilindradaL)
+            put("calibracao", c.calibracao); put("fator", c.fatorDistancia); put("bluetooth", c.bluetoothCentral)
+        }
+        if (c.id == 0L) return writableDatabase.insertOrThrow("carro", null, v)
+        writableDatabase.update("carro", v, "id=?", arrayOf(c.id.toString()))
+        return c.id
+    }
+
+    fun excluirCarro(id: Long) = writableDatabase.run {
+        beginTransaction()
+        try {
+            for (t in listOf("abastecimento", "viagem", "amostra")) delete(t, "carro=?", arrayOf(id.toString()))
+            delete("carro", "id=?", arrayOf(id.toString()))
+            setTransactionSuccessful()
+        } finally { endTransaction() }
+    }
+
+    fun estado(carro: Long): EstadoCarro? =
+        consultar("SELECT estado FROM carro WHERE id=?", carro) { it.getString(0) }.firstOrNull()?.let(EstadoJson::ler)
+
+    fun salvarEstado(carro: Long, e: EstadoCarro) {
+        writableDatabase.update("carro", ContentValues().apply { put("estado", EstadoJson.escrever(e)) }, "id=?", arrayOf(carro.toString()))
+    }
+
+    // Histórico
+
+    fun salvarViagem(carro: Long, tipo: String, t: Trip, fimMs: Long) {
+        writableDatabase.insertOrThrow("viagem", null, ContentValues().apply {
+            put("carro", carro); put("tipo", tipo); put("inicio", t.inicioMs); put("fim", fimMs)
+            put("km", t.km); put("litros", t.litros); put("custo", t.custo)
+        })
+    }
+
+    fun excluirTanque(carro: Long, fimMs: Long) {
+        writableDatabase.delete("viagem", "carro=? AND tipo='B' AND fim=?", arrayOf(carro.toString(), fimMs.toString()))
+    }
+
+    fun viagens(carro: Long, tipo: String, limite: Int = 200): List<ViagemSalva> =
+        consultar("SELECT id,inicio,fim,km,litros,custo FROM viagem WHERE carro=? AND tipo=? ORDER BY fim DESC LIMIT $limite", carro, tipo) {
+            ViagemSalva(it.getLong(0), it.getLong(2), Trip(it.getDouble(3), it.getDouble(4), it.getDouble(5), it.getLong(1)))
+        }
+
+    fun salvarAmostra(carro: Long, tMs: Long, kmL: Double) {
+        writableDatabase.insertOrThrow("amostra", null, ContentValues().apply { put("carro", carro); put("t", tMs); put("kml", kmL) })
+    }
+
+    fun amostras(carro: Long, de: Long, ate: Long): List<Pair<Long, Double>> =
+        consultar("SELECT t,kml FROM amostra WHERE carro=? AND t BETWEEN ? AND ? ORDER BY t", carro, de, ate) { it.getLong(0) to it.getDouble(1) }
+
+    // Abastecimentos
+
+    fun salvarAbastecimento(carro: Long, a: Abastecimento, antes: EstadoCarro) {
+        writableDatabase.execSQL("UPDATE abastecimento SET antes=NULL WHERE carro=$carro")
+        writableDatabase.insertOrThrow("abastecimento", null, valores(a).apply { put("carro", carro); put("antes", EstadoJson.escrever(antes)) })
+    }
+
+    fun atualizarAbastecimento(id: Long, a: Abastecimento) {
+        writableDatabase.update("abastecimento", valores(a), "id=?", arrayOf(id.toString()))
+    }
+
+    fun excluirAbastecimento(id: Long) { writableDatabase.delete("abastecimento", "id=?", arrayOf(id.toString())) }
+
+    private fun valores(a: Abastecimento) = ContentValues().apply {
+        put("t", a.tMs); put("litros", a.litros); put("combustivel", a.combustivel.name)
+        put("preco", a.precoL); put("encheu", if (a.encheu) 1 else 0); put("etanol", a.etanolPct)
+    }
+
+    fun abastecimentos(carro: Long): List<AbastecimentoSalvo> =
+        consultar("SELECT id,t,litros,combustivel,preco,encheu,etanol,antes FROM abastecimento WHERE carro=? ORDER BY t DESC LIMIT 200", carro) {
+            AbastecimentoSalvo(
+                it.getLong(0),
+                Abastecimento(it.getLong(1), it.getDouble(2), Combustivel.valueOf(it.getString(3)), it.getDouble(4), it.getInt(5) == 1, it.getDouble(6)),
+                it.getString(7)?.let(EstadoJson::ler),
+            )
+        }
+}

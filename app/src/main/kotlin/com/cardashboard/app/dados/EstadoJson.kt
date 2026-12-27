@@ -1,0 +1,34 @@
+package com.cardashboard.app.dados
+
+import com.cardashboard.nucleo.calculo.ConfiancaEtanol
+import com.cardashboard.nucleo.calculo.Tanque
+import com.cardashboard.nucleo.contratos.Trip
+import com.cardashboard.nucleo.trips.ConferenciaEtanol
+import com.cardashboard.nucleo.trips.EstadoCarro
+import org.json.JSONObject
+
+object EstadoJson {
+    fun escrever(e: EstadoCarro): String = JSONObject().apply {
+        put("a", trip(e.a)); put("b", trip(e.b)); put("geral", trip(e.geral))
+        put("tanque", JSONObject().apply { putOpt("litros", e.tanque.litros); put("etanol", e.tanque.etanolFracao); put("preco", e.tanque.precoL) })
+        putOpt("motor", e.ultimoMotorMs); put("referencia", e.temReferencia); put("parciais", e.parciaisL)
+        put("confianca", e.confiancaEtanol.name); putOpt("etanolLido", e.etanolLidoPct)
+        e.conferenciaEtanol?.let { put("conferencia", JSONObject().put("carro", it.carroAntes).put("estimado", it.estimadoAntes).put("km", it.kmGeral)) }
+    }.toString()
+
+    fun ler(s: String): EstadoCarro = JSONObject(s).run {
+        val t = getJSONObject("tanque")
+        EstadoCarro(
+            a = trip(getJSONObject("a")), b = trip(getJSONObject("b")), geral = trip(getJSONObject("geral")),
+            tanque = Tanque(t.numero("litros"), t.getDouble("etanol"), t.getDouble("preco")),
+            ultimoMotorMs = if (has("motor")) getLong("motor") else null,
+            temReferencia = getBoolean("referencia"), parciaisL = getDouble("parciais"),
+            confiancaEtanol = ConfiancaEtanol.valueOf(getString("confianca")), etanolLidoPct = numero("etanolLido"),
+            conferenciaEtanol = optJSONObject("conferencia")?.let { ConferenciaEtanol(it.getDouble("carro"), it.getDouble("estimado"), it.getDouble("km")) },
+        )
+    }
+
+    private fun JSONObject.numero(k: String) = if (has(k)) getDouble(k) else null
+    private fun trip(t: Trip) = JSONObject().put("km", t.km).put("litros", t.litros).put("custo", t.custo).put("inicio", t.inicioMs)
+    private fun trip(j: JSONObject) = Trip(j.getDouble("km"), j.getDouble("litros"), j.getDouble("custo"), j.getLong("inicio"))
+}

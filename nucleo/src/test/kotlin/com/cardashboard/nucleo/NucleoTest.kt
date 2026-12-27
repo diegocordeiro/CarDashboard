@@ -1,0 +1,248 @@
+package com.cardashboard.nucleo
+
+import com.cardashboard.nucleo.calculo.*
+import com.cardashboard.nucleo.contratos.*
+import com.cardashboard.nucleo.obd.*
+import com.cardashboard.nucleo.trips.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class ObdTest {
+    @Test fun `RNF05 bloqueia apagar falhas e qualquer comando fora da lista`() {
+        for (c in listOf("04", "14FFFFFF", "2E0052FF", "3101", "1101", "0100;04", "ATMA", "ATSH7E0", "220100", "010", "", "08", "01 0C"))
+            assertFalse(c, PoliticaComandos.permitido(c, true))
+        val canal = CanalSimulado({ 0L })
+        assertThrows(ComandoBloqueado::class.java) { ClienteElm(canal).enviar("04") }
+        assertTrue(canal.comandos.isEmpty())
+    }
+
+    @Test fun `PB06 leitura do fabricante so com carro parado`() {
+        assertFalse(PoliticaComandos.permitido("220052", false))
+        assertTrue(PoliticaComandos.permitido("220052", true))
+        var enviados = mutableListOf<String>()
+        fun cliente(vel: String, etanol: String) = ClienteElm(object : Canal {
+            override fun perguntar(comando: String): String { enviados += comando; return if (comando == "010D") vel else etanol }
+        })
+        assertNull(cliente("410D20>", "62005280>").etanolFabricante())
+        assertFalse("220052" in enviados)
+        assertEquals(50.2, cliente("410D00>", "62005280>").etanolFabricante()!!, 0.1)
+        assertNull(cliente("410D00>", "7F2231>").etanolFabricante())
+        assertNull(cliente("NO DATA>", "62005280>").etanolFabricante())
+    }
+
+    @Test fun `T07 interpreta respostas reais e ruins`() {
+        assertEquals(1726.0, Pid.RPM.valor("41 0C 1A F8\r\r>")!!, 0.0)
+        assertEquals(1726.0, Pid.RPM.valor("SEARCHING...\r410C1AF8\r>")!!, 0.0)
+        assertEquals(1726.0, Pid.RPM.valor("010C\r410C1AF8\r410C0000\r>")!!, 0.0)
+        for (r in listOf("NO DATA\r>", "STOPPED\r>", "?\r>", "410C1A\r>", "UNABLE TO CONNECT\r>", "", "410D20\r>", "BUS INIT: ...ERROR"))
+            assertNull(r, Pid.RPM.valor(r))
+    }
+
+    @Test fun `T08 converte cada PID`() {
+        val casos = mapOf(
+            Pid.INJECAO to ("41030400" to 4.0), Pid.CARGA to ("4104FF" to 100.0), Pid.CORRECAO_CURTA to ("410680" to 0.0),
+            Pid.CORRECAO_LONGA to ("410790" to 12.5), Pid.MAP to ("410B65" to 101.0), Pid.RPM to ("410C0BB8" to 750.0),
+            Pid.VELOCIDADE to ("410D3C" to 60.0), Pid.AR to ("410F41" to 25.0), Pid.MAF to ("411005E6" to 15.1),
+            Pid.BORBOLETA to ("411133" to 20.0), Pid.NIVEL to ("412F33" to 20.0), Pid.LAMBDA to ("41448000" to 1.0),
+            Pid.TIPO_COMBUSTIVEL to ("415101" to 1.0), Pid.ETANOL to ("415233" to 20.0), Pid.VAZAO to ("415E0064" to 5.0),
+        )
+        assertEquals(Pid.entries.toSet(), casos.keys)
+        casos.forEach { (p, c) -> assertEquals(p.name, c.second, p.valor(c.first)!!, 0.01) }
+    }
+
+    @Test fun `detecta PIDs declarados e VIN`() {
+        val c = ClienteElm(CanalSimulado({ 0L }))
+        assertTrue(c.declarados().containsAll(listOf(0x0C, 0x0D, 0x10, 0x44)))
+        assertFalse(0x5E in c.declarados())
+        assertEquals(17, c.vin()!!.length)
+        assertEquals(14.1, c.tensao()!!, 0.0)
+    }
+
+    @Test fun `PB01 PB02 relatorio escolhe MAF e separa ausentes`() {
+        var t = 0L
+        val rel = { t += 20; t }
+        val r = TesteSensores(ClienteElm(CanalSimulado(rel)), rel).executar("x", 60_000)
+        fun s(p: Pid) = r.sensores.first { it.pid == p }.situacao
+        assertEquals(Formula.MAF, r.formula)
+        assertEquals(Situacao.UTILIZAVEL, s(Pid.MAF))
+        assertEquals(Situacao.AUSENTE, s(Pid.VAZAO))
+        assertNull(r.etanolPct)
+        assertTrue(r.leiturasPorSegundo > 1)
+        assertTrue(r.csv.lines().size > 100)
+    }
+}
+
+class CalculoTest {
+    private fun leitura(maf: Double? = null, vel: Double = 60.0, vazao: Double? = null, map: Double? = null, inj: Int? = 2, carga: Double? = 40.0, rpm: Double = 2000.0) =
+        Leitura(0, vel, rpm, maf, map, 25.0, 1.0, vazao, carga, inj)
+
+    private fun calc(l: Leitura, e: Double = 0.0, k: Double = 1.0) = CalculadoraConsumo.vazao(l, e, 2.0, k)
+
+    @Test fun `RF05 MAF com gasolina pura confere com a conta manual`() {
+        // 10 g/s x 3600 / (14,7 x 745) = 3,287 L/h
+        assertEquals(3.287, calc(leitura(10.0)).litrosHora!!, 0.001)
+    }
+
+    @Test fun `RF15 etanol gasta mais para o mesmo ar`() {
+        assertEquals(10 * 3600 / (9.0 * 789), calc(leitura(10.0), 1.0).litrosHora!!, 0.001)
+        assertTrue(calc(leitura(10.0), 0.32).litrosHora!! > calc(leitura(10.0), 0.30).litrosHora!!)
+    }
+
+    @Test fun `RF03 prefere vazao, depois MAF, depois MAP`() {
+        assertEquals(Formula.VAZAO, calc(leitura(10.0, vazao = 5.0, map = 50.0)).formula)
+        assertEquals(Formula.MAF, calc(leitura(10.0, vazao = 0.0, map = 50.0)).formula)
+        val m = calc(leitura(null, map = 50.0))
+        assertEquals(Formula.MAP, m.formula)
+        // ar = 2000 x 50 x 2 x 0,85 x 28,97 / (120 x 8,314 x 298,15) = 16,56 g/s
+        assertEquals(5.443, m.litrosHora!!, 0.01)
+        assertNull(calc(leitura(null)).litrosHora)
+    }
+
+    @Test fun `RF05 corte zera o consumo mas carga alta nao`() {
+        assertEquals(EstadoMotor.CORTE, calc(leitura(5.0, inj = 4, carga = 10.0)).estado)
+        assertEquals(0.0, calc(leitura(5.0, inj = 4, carga = 10.0)).litrosHora!!, 0.0)
+        assertTrue(calc(leitura(60.0, inj = 4, carga = 90.0)).litrosHora!! > 0)
+    }
+
+    @Test fun `RF05 parado mostra litros por hora`() = assertEquals(EstadoMotor.PARADO, calc(leitura(3.0, vel = 0.0)).estado)
+
+    @Test fun `RF20 sobra mantem o percentual antigo`() {
+        val t = Tanque(10.0, 0.30, 6.0).abastecer(Abastecimento(0, 40.0, Combustivel.GASOLINA, 7.0, false, 32.0), 58.0)
+        assertEquals(31.6, t.etanolFracao * 100, 0.001)
+        assertEquals(6.8, t.precoL, 0.001)
+        assertEquals(50.0, t.litros!!, 0.0)
+    }
+
+    @Test fun `RF18 sem capacidade nao inventa volume`() =
+        assertNull(Tanque().abastecer(Abastecimento(0, 40.0, Combustivel.ETANOL, 4.0, true, 100.0), null).litros)
+
+    @Test fun `RF15 confia no carro so se acompanhar a troca`() {
+        val i = ConfiancaEtanol.A_CONFIRMAR
+        assertEquals(ConfiancaEtanol.CONFIAVEL, AvaliadorEtanol.avaliar(i, 32.0, 80.0, 32.0, 86.0))
+        assertEquals(ConfiancaEtanol.DESCARTADO, AvaliadorEtanol.avaliar(i, 0.0, 0.0, 32.0, 86.0))
+        assertEquals(i, AvaliadorEtanol.avaliar(i, 32.0, 32.0, 32.0, 34.0))
+    }
+}
+
+class MotorTest {
+    private val carro = Carro(1, "ix35", 58.0)
+    private fun l(t: Long, v: Double = 60.0, maf: Double = 10.0, rpm: Double = 2000.0, e: Double? = null) =
+        Leitura(t, v, rpm, maf, lambda = 1.0, estadoInjecao = 2, cargaPct = 40.0, etanolPct = e)
+    private fun MotorConsumo.rodar(de: Long, segundos: Int, e: Double? = null) = (0..segundos).mapNotNull { processar(l(de + it * 1000L, e = e)).viagem }
+    private fun abast(l: Double, encheu: Boolean = true, c: Combustivel = Combustivel.GASOLINA, pct: Double = 32.0) = Abastecimento(5, l, c, 6.0, encheu, pct)
+    private val min = 60_000L
+
+    @Test fun `RF06 uma hora a 60 km por hora soma 60 km nos tres trips`() {
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.0, 6.0)))
+        m.rodar(1000, 3600)
+        for (t in TipoTrip.entries) {
+            assertEquals(60.0, m.painel.trip(t).km, 0.01)
+            assertEquals(3.287, m.painel.trip(t).litros, 0.001)
+        }
+        assertEquals(60 / 3.287, m.painel.a.mediaKmL!!, 0.01)
+        assertEquals(3.287 * 6, m.painel.a.custo, 0.01)
+        assertEquals(50 - 3.287, m.painel.litrosTanque!!, 0.001)
+        assertEquals(60 / 3.287, m.painel.kmL!!, 0.05)
+    }
+
+    @Test fun `RF07 parada de 29 min continua a viagem`() {
+        val m = MotorConsumo(carro)
+        m.rodar(1000, 60)
+        assertTrue(m.rodar(61_000 + 29 * min, 60).isEmpty())
+        assertEquals(2.0, m.painel.a.km, 0.01)
+    }
+
+    @Test fun `RF07 parada de 31 min inicia outra`() {
+        val m = MotorConsumo(carro)
+        m.rodar(1000, 60)
+        val v = m.rodar(61_000 + 31 * min, 30).single()
+        assertEquals(1.0, v.trip.km, 0.01)
+        assertEquals(61_000, v.fimMs)
+        assertEquals(0.5, m.painel.a.km, 0.01)
+        assertEquals(1.5, m.painel.geral.km, 0.02)
+    }
+
+    @Test fun `RF07 leitor ligado com motor desligado nao prolonga a viagem`() {
+        val m = MotorConsumo(carro)
+        m.rodar(1000, 60)
+        for (i in 1..31) m.processar(l(61_000 + i * min, 0.0, 0.0, 0.0))
+        assertEquals(1, m.rodar(61_000 + 32 * min, 5).size)
+    }
+
+    @Test fun `RF02 falha maior que 5 s nao gera distancia`() {
+        val m = MotorConsumo(carro)
+        m.processar(l(1000)); m.processar(l(9000))
+        assertEquals(0.0, m.painel.a.km, 0.0)
+        m.processar(l(10_000))
+        assertTrue(m.painel.a.km > 0)
+    }
+
+    @Test fun `RF08 tanque cheio encerra o B e parcial nao`() {
+        val m = MotorConsumo(carro); m.rodar(1000, 600)
+        assertNull(m.abastecer(abast(10.0, false)).tanqueEncerrado)
+        assertEquals(10.0, m.painel.b.km, 0.01)
+        assertEquals(10.0, m.abastecer(abast(10.0)).tanqueEncerrado!!.km, 0.01)
+        assertEquals(0.0, m.painel.b.km, 0.0)
+        assertEquals(10.0, m.painel.a.km, 0.01)
+    }
+
+    @Test fun `RF16 calibracao soma parciais e exige dois tanques cheios`() {
+        val m = MotorConsumo(carro)
+        assertNull(m.abastecer(abast(40.0)).calibracaoProposta)
+        m.estado = m.estado.copy(b = Trip(300.0, 30.0))
+        m.abastecer(abast(10.0, false))
+        val r = m.abastecer(abast(23.0))
+        assertEquals(1.1, r.calibracaoProposta!!, 0.001)
+        assertEquals(1.0, m.carro.calibracao, 0.0)
+    }
+
+    @Test fun `RF09 zerar e desfazer mantem o que rodou no meio`() {
+        val m = MotorConsumo(carro); m.rodar(1000, 60)
+        val era = m.zerar(TipoTrip.A, 61_000)
+        m.rodar(62_000, 60)
+        m.desfazerZerar(TipoTrip.A, era, false)
+        assertEquals(2.0, m.painel.a.km, 0.03)
+    }
+
+    @Test fun `RF14 excluir o ultimo abastecimento preserva o que rodou depois`() {
+        val m = MotorConsumo(carro, EstadoCarro(b = Trip(100.0, 10.0), geral = Trip(500.0, 50.0), tanque = Tanque(20.0, 0.32, 6.0)))
+        val antes = m.estado
+        m.abastecer(abast(38.0, c = Combustivel.ETANOL, pct = 100.0))
+        m.rodar(1000, 600)
+        m.corrigirAbastecimento(antes, null)
+        assertEquals(110.0, m.painel.b.km, 0.01)
+        assertEquals(510.0, m.painel.geral.km, 0.01)
+        assertEquals(0.32, m.estado.tanque.etanolFracao, 0.0)
+        assertTrue(m.estado.tanque.litros!! < 20)
+    }
+
+    @Test fun `RF15 leitura do carro vira confiavel apos trocar combustivel`() {
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(10.0, 0.32, 6.0)))
+        m.rodar(1000, 5, 32.0)
+        assertEquals(OrigemMistura.ESTIMATIVA, m.painel.origemMistura)
+        m.abastecer(abast(48.0, c = Combustivel.ETANOL, pct = 100.0))
+        m.rodar(10_000, 620, 85.0)
+        assertEquals(OrigemMistura.CARRO, m.painel.origemMistura)
+        assertEquals(85.0, m.painel.etanolPct, 0.0)
+    }
+
+    @Test fun `RF21 carros separados nao se misturam`() {
+        val x = MotorConsumo(carro); val y = MotorConsumo(Carro(2, "outro", 45.0, 1.6))
+        x.rodar(1000, 60)
+        assertEquals(0.0, y.painel.geral.km, 0.0)
+    }
+
+    @Test fun `RNF10 viagem simulada completa pelo leitor`() {
+        var t = 0L
+        val canal = CanalSimulado({ t })
+        val cliente = ClienteElm(canal); cliente.iniciar()
+        val coletor = Coletor(cliente, cliente.declarados(), { t })
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0)))
+        val estados = mutableSetOf<EstadoMotor>()
+        repeat(1800) { t += 500; estados += m.processar(coletor.ler()).painel.estado }
+        assertTrue(estados.containsAll(listOf(EstadoMotor.PARADO, EstadoMotor.ANDANDO, EstadoMotor.CORTE)))
+        assertTrue("km ${m.painel.a.km}", m.painel.a.km in 9.0..12.0)
+        assertTrue("media ${m.painel.a.mediaKmL}", m.painel.a.mediaKmL!! in 7.0..18.0)
+        assertEquals(m.painel.a.km / m.painel.a.litros, m.painel.a.mediaKmL!!, 1e-9)
+    }
+}

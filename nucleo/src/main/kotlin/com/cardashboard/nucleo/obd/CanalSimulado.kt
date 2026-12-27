@@ -1,0 +1,60 @@
+package com.cardashboard.nucleo.obd
+
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** ELM327 falso com um trajeto que se repete: parado, anda, desce em corte e para. */
+class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Double? = null) : Canal {
+    private val inicio = relogio()
+    val comandos = mutableListOf<String>()
+
+    var velocidade = 0.0; private set
+    var rpm = 0.0; private set
+    var maf = 0.0; private set
+    private var corte = false
+
+    private fun atualizar() {
+        val s = ((relogio() - inicio) / 1000.0) % 180
+        corte = false
+        when {
+            s < 15 -> { velocidade = 0.0; rpm = 750.0; maf = 3.0 + 0.2 * sin(s) }
+            s < 45 -> { velocidade = (s - 15) * 2; rpm = 2200.0; maf = 22.0 }
+            s < 130 -> { velocidade = 60 + 8 * sin((s - 45) * PI / 20); rpm = 1800.0; maf = 12 + 5 * sin((s - 45) * PI / 15) }
+            s < 150 -> { velocidade = 60 - (s - 130) * 1.5; rpm = 1700.0; maf = 5.0; corte = true }
+            else -> { velocidade = (30 - (s - 150) * 1.5).coerceAtLeast(0.0); rpm = 1000.0; maf = 4.0 }
+        }
+    }
+
+    override fun perguntar(comando: String): String {
+        if (comandos.size < 5000) comandos += comando
+        atualizar()
+        fun b(v: Double) = "%02X".format(v.roundToInt().coerceIn(0, 255))
+        fun w(v: Double) = "%04X".format(v.roundToInt().coerceIn(0, 65535))
+        val r = when (comando) {
+            "ATZ", "ATI" -> "ELM327 v1.5"
+            "ATRV" -> "14.1V"
+            "0100" -> "4100" + mapa(0x00)
+            "0120" -> "4120" + mapa(0x20)
+            "0140" -> "4140" + mapa(0x40)
+            "0103" -> "4103" + (if (corte) "0400" else "0200")
+            "0104" -> "4104" + b(if (corte) 20.0 else 100.0)
+            "010C" -> "410C" + w(rpm * 4)
+            "010D" -> "410D" + b(velocidade)
+            "010F" -> "410F" + b(70.0)
+            "0110" -> "4110" + w(maf * 100)
+            "0144" -> "4144" + w(32768.0)
+            "0152" -> if (etanolPct == null) "NO DATA" else "4152" + b(etanolPct * 2.55)
+            "0902" -> "014\r0:490201394248\r1:53553030303030\r2:30303030303030"
+            else -> if (comando.startsWith("AT")) "OK" else "NO DATA"
+        }
+        return "$r\r\r>"
+    }
+
+    private fun mapa(base: Int): String {
+        val pids = setOf(0x03, 0x04, 0x0C, 0x0D, 0x0F, 0x10, 0x20, 0x40, 0x44) + (if (etanolPct != null) setOf(0x52) else emptySet())
+        var bits = 0L
+        for (i in 0 until 32) if (base + i + 1 in pids) bits = bits or (1L shl (31 - i))
+        return "%08X".format(bits)
+    }
+}
