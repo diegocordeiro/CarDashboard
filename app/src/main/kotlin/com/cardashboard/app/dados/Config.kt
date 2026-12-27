@@ -9,8 +9,6 @@ enum class ModoCartao(val nome: String) {
     M1("M1: sem áudio"), M2("M2: áudio em silêncio"), M3("M3: assume o áudio")
 }
 
-enum class EstiloCartao(val nome: String) { TEXTO("Texto e gráfico"), PAINEL("Painel completo") }
-
 class Config(ctx: Context) {
     private val p = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
 
@@ -32,9 +30,6 @@ class Config(ctx: Context) {
     var modoCartao: ModoCartao
         get() = ModoCartao.entries[p.getInt("modoCartao", 0).coerceIn(0, 2)]
         set(v) = p.edit().putInt("modoCartao", v.ordinal).apply()
-    var estiloCartao: EstiloCartao
-        get() = EstiloCartao.entries[p.getInt("estiloCartao", 0).coerceIn(0, 1)]
-        set(v) = p.edit().putInt("estiloCartao", v.ordinal).apply()
     var intervaloCartaoS: Int
         get() = p.getInt("intervaloCartao", 2)
         set(v) = p.edit().putInt("intervaloCartao", v).apply()

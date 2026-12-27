@@ -15,7 +15,7 @@ As trilhas A e B podiam ser feitas por dois agentes em paralelo depois da T01.
 - [ ] **T02** Desenhar o painel de teste em bitmap quadrado, nos temas claro e escuro. Teste: valores 0, 10, 20 e acima da escala não saem da imagem.
 - [ ] **T03** Declarar o app de mídia para Android Auto e publicar a sessão com o bitmap. Verificação: PA-01 no emulador Desktop Head Unit (DHU).
 - [ ] **T04** Implementar os modos M1, M2 e M3 e o intervalo de atualização. Teste: M1 e M2 nunca pedem foco de áudio.
-- [ ] **T05** Ligar anterior e próxima à troca de trip e desligar o cartão pelo celular. Verificação: PA-04 e PA-06 no DHU.
+- [ ] **T05** Trocar de trip pela lista do app na central e desligar o cartão pelo celular. Verificação: PA-04 e PA-06 no DHU.
 
 ## Trilha B: sensores (pacote `sensores`)
 

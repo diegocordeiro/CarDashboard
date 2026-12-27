@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import com.cardashboard.app.Central
-import com.cardashboard.app.dados.EstiloCartao
 import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.ColetaService
@@ -62,7 +61,6 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
                 cheio(texto("Cartão no Android Auto", 20f, forte = true))
                 cheio(chave("Mostrar no carro", cfg.cartaoAtivo) { cfg.cartaoAtivo = it })
                 cheio(opcao("Não aparece na central?", "") { ajudaAndroidAuto() })
-                cheio(opcao("Estilo", cfg.estiloCartao.nome) { escolher("Estilo do cartão", EstiloCartao.entries.map { it.nome }) { cfg.estiloCartao = EstiloCartao.entries[it]; recarregar() } })
                 cheio(opcao("Modo", cfg.modoCartao.nome) { escolher("Modo do cartão", ModoCartao.entries.map { it.nome }) { cfg.modoCartao = ModoCartao.entries[it]; recarregar() } })
                 val s = listOf(1, 2, 3, 5)
                 cheio(opcao("Atualizar a cada", "${cfg.intervaloCartaoS} s") { escolher("Intervalo", s.map { "$it s" }) { cfg.intervaloCartaoS = s[it]; recarregar() } })

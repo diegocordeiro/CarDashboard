@@ -11,8 +11,9 @@
 
 Marcha lenta: cerca de 900 rpm, 31 kPa e 40 °C. A fórmula MAP dá 1,6 L/h com gasolina E32, valor que pode estar alto: a eficiência volumétrica fixa de 0,85 tende a superestimar com pouca carga. Conferir com a bomba (RF-16) antes de mudar a fórmula.
 
-## Cartão
+## Cartão, 27/12/2026
 
-- PA-01 falhou na primeira tentativa: o app não apareceu na lista. Falta confirmar se Fontes desconhecidas está ativa.
-- O cartão da central é horizontal, com texto e botões sobre a capa. Por isso o estilo padrão passou a ser "Texto e gráfico" (RF-10).
-- PA-02 a PA-06: a testar.
+- PA-01 e PA-02: pelas fotos do dono do projeto, o app abre na central e aparece ao lado do mapa.
+- O layout com painel quadrado e com linha de tempo foi reprovado: parecia app de áudio, com botões sobre os dados.
+- Novo layout aprovado em mockup (proposta B). O botão de pausar é do Android Auto e não pode ser removido.
+- PA-03, PA-05 e PA-06: a testar. PA-04 mudou: a troca de trip é feita na lista (RF-11).
