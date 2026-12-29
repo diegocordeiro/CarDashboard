@@ -1,51 +1,130 @@
 # CarDashboard
 
-App Android que lê um ELM327 Bluetooth, calcula o consumo do carro e mostra o resultado ao lado do mapa no Android Auto.
+Consumo do carro ao vivo no Android Auto, ao lado do mapa, com um leitor OBD2 Bluetooth comum.
 
-**Situação: primeira versão, ainda não testada em um carro.** Os cálculos têm testes automáticos. Bluetooth, Android Auto e telas dependem do roteiro abaixo.
+![Primeiro uso em seis passos: encaixar o leitor OBD2, parear pelo Bluetooth, configurar no app, liberar no Android Auto, abrir na central e ver o consumo ao dirigir](docs/primeiro-uso.gif)
 
-## O que faz
+Muitos carros não mostram consumo no painel. O CarDashboard lê os sensores por um ELM327, calcula o consumo e mostra o resultado na central.
 
-- Consumo instantâneo, média, litros, km e custo por trip: A (viagem), B (tanque) e geral.
-- Cartão no Android Auto com barra de consumo, além de um widget comum.
-- Mistura de etanol lida do carro, quando ele informa, ou estimada pelos abastecimentos.
-- Percentual de etanol na gasolina ajustável, sem alterar o histórico.
-- Mais de um carro, cada um com seu tanque, histórico e calibração.
-- Só leitura: o app não apaga falhas nem altera nada no carro. Não usa internet nem localização.
+**Situação:** estável e em uso em uma Hyundai ix35 2020 flex, com um Galaxy Z Fold7 (Android 17). Outros carros e celulares ainda não foram testados.
 
-## Instalar
+## O que mostra
 
-1. Abra a aba **Actions** deste repositório, entre no build mais recente e baixe `CarDashboard-apk`.
-2. Extraia o arquivo e instale o APK no celular.
-3. Pareie o ELM327 no Bluetooth do celular. O código costuma ser 1234 ou 0000.
-4. No app, em **Ajustes**, escolha o leitor e informe a capacidade do tanque.
-5. Em **Ajustes > Editar carro**, escolha o Bluetooth da central, para o app conectar sozinho.
-6. No Android, deixe a bateria do app como **Sem restrições**.
+- Consumo instantâneo e média em km/L, litros gastos, km rodados e autonomia.
+- Três contadores: **Trip A** (viagem atual), **Trip B** (tanque atual) e **Geral**.
+- Na tela inicial do Android Auto, um cartão ao lado do mapa. Com o app aberto, abas com os números grandes.
+- No celular, custo em reais, histórico com gráficos, abastecimentos e um widget.
 
-Para atualizar, instale o APK novo por cima do antigo. **Não desinstale**: isso apaga o histórico, que fica só no celular.
+O cálculo considera a mistura de etanol e gasolina, com o percentual de etanol da gasolina ajustável. Dá para cadastrar mais de um carro.
 
-## Assinatura
+O app só lê dados: não apaga falhas nem altera nada no carro. Também não usa internet nem localização, e tudo fica no celular.
 
-O Android só atualiza um app se o APK novo tiver a mesma assinatura. A chave fica no segredo `ASSINATURA` do GitHub (Settings > Secrets and variables > Actions), no formato `senha:keystore em base64`.
+## O que você precisa
 
-- Sem o segredo, a compilação roda os testes, mas não publica APK.
-- A compilação falha se a assinatura for diferente da registrada em `app/assinatura.sha256`.
-- Guarde uma cópia do segredo fora do GitHub, que não permite lê-lo de volta. Sem ela, não há como atualizar o app sem perder os dados.
+- Celular com Android 14 ou mais recente.
+- Leitor ELM327 com **Bluetooth clássico**. Modelos só BLE ou Wi-Fi não funcionam.
+- Central com Android Auto. Sem ela, o app funciona só no celular.
 
-## Ver no Android Auto
+## Baixar o APK pronto
 
-1. Nas configurações do Android Auto, toque várias vezes na versão para ativar o modo desenvolvedor.
-2. Nas configurações do desenvolvedor, ative **Fontes desconhecidas**.
-3. Conecte o celular ao carro e abra o CarDashboard na lista de apps.
+1. Entre na sua conta do GitHub, que é exigida para baixar.
+2. Abra [Actions](https://github.com/diegocordeiro/CarDashboard/actions/workflows/build.yml?query=branch%3Amain) e toque no build mais recente com o sinal verde.
+3. Em **Artifacts**, no fim da página, baixe **CarDashboard-apk**.
+4. Extraia o zip no celular, toque no APK e permita a instalação de fontes desconhecidas.
 
-O app se apresenta como app de mídia para ocupar o cartão ao lado do mapa. Por isso, ele pode substituir os controles da música. Os modos M1, M2 e M3, em Ajustes, servem para descobrir qual convive melhor com ela.
+O GitHub apaga os arquivos antigos depois de algum tempo. Se o APK não aparecer, abra um build mais novo.
 
-## Testar sem carro
+**Para atualizar, instale por cima.** Desinstalar apaga o histórico.
 
-Em Ajustes, ligue **Simular um carro**. Os dados falsos ficam em um carro separado.
+## Primeiro uso no carro
 
-## Desenvolvimento
+Faça com o carro parado e em lugar ventilado, porque o motor precisa ficar ligado em alguns passos.
 
-O projeto segue SDD: comece por [CLAUDE.md](CLAUDE.md), [specs/requisitos.md](specs/requisitos.md) e [specs/prova/spec.md](specs/prova/spec.md). O andamento está em [specs/status.md](specs/status.md).
+1. **Encaixe o leitor.** A tomada OBD2 costuma ficar embaixo do painel, do lado do motorista. Ligue a ignição.
+2. **Pareie pelo Bluetooth.** Nas configurações do celular, procure "OBDII" ou parecido. O código costuma ser 1234 ou 0000.
+3. **Configure o app.** Abra o CarDashboard e aceite as permissões. Em **Ajustes**:
+   - escolha o **Leitor OBD2**;
+   - em **Editar carro**, informe o nome, o tanque, o motor e o **Bluetooth da central**, que faz o app conectar sozinho.
+4. **Libere no Android Auto.** Esse passo só é feito uma vez:
+   - no celular, abra Configurações > Aplicativos > Android Auto > Configurações adicionais no app;
+   - toque 10 vezes em **Versão** para ativar o modo desenvolvedor;
+   - no menu de três pontos, abra **Configurações do desenvolvedor** e marque **Fontes desconhecidas**.
+5. **Abra na central.** Conecte o celular ao carro, ligue o motor e toque no CarDashboard. Se aparecer uma tela com botão de pausar, toque na seta de voltar para ver as abas.
+6. **Dirija.** O app grava a viagem sozinho. O cartão aparece ao lado do mapa.
 
-A fonte Barlow é distribuída sob a licença OFL, incluída em `app/src/main/assets/Barlow-OFL.txt`.
+Depois, faça dois ajustes que melhoram o resultado:
+
+- **Registre um tanque cheio** no app. A autonomia e o custo dependem disso. No tanque cheio seguinte, o app compara o cálculo com a bomba e propõe uma correção.
+- Nas configurações do Android, deixe a bateria do app como **Sem restrições**, para a gravação não ser interrompida.
+
+### Se algo não funcionar
+
+| Problema | O que fazer |
+| --- | --- |
+| Não conecta ao leitor | Feche o Car Scanner ou outro app de OBD2. O leitor atende um app por vez |
+| O app não aparece na central | Confira **Fontes desconhecidas**, veja se ele está marcado em **Personalizar tela de início** e reconecte o celular |
+| A música perdeu o cartão | Desligue **Ajustes > Mostrar no carro** ou teste outro **Modo** |
+| O consumo parece errado | Registre dois tanques cheios e aceite a correção proposta |
+| Quero ver quais sensores o carro informa | Use **Ajustes > Sensores do carro** |
+
+Para conhecer o app sem carro, ligue **Ajustes > Simular um carro**. Os dados falsos ficam separados dos reais.
+
+## Compilar sua própria versão
+
+### No computador
+
+Você precisa do JDK 17 e do Android SDK 36. O Android Studio instala os dois.
+
+```bash
+git clone https://github.com/diegocordeiro/CarDashboard.git
+cd CarDashboard
+./gradlew test            # testes dos cálculos
+./gradlew installDebug    # instala no celular ligado por USB
+```
+
+No Windows, use `gradlew.bat`. A versão instalada assim usa o identificador `com.cardashboard.app.dev` e convive com o APK pronto.
+
+### No GitHub, com a sua assinatura
+
+O Android só aceita uma atualização assinada com a mesma chave. Por isso, um fork precisa de uma chave própria:
+
+1. Faça um fork e ative a aba **Actions** nele.
+2. Crie a chave, com uma senha sem espaços nem dois-pontos:
+
+   ```bash
+   keytool -genkeypair -keystore minha-chave.p12 -storetype PKCS12 -alias cardashboard \
+     -keyalg EC -groupname secp256r1 -validity 18250 -dname "CN=CarDashboard"
+   ```
+
+3. Gere o texto do segredo, trocando `SENHA` pela sua:
+
+   ```bash
+   printf '%s:%s' 'SENHA' "$(base64 < minha-chave.p12 | tr -d '\n')"
+   ```
+
+4. No fork, abra Settings > Secrets and variables > Actions, crie o segredo `ASSINATURA` e cole o resultado.
+5. Registre a impressão digital da chave e envie a mudança. No macOS, troque `sha256sum` por `shasum -a 256`:
+
+   ```bash
+   keytool -exportcert -keystore minha-chave.p12 -alias cardashboard | sha256sum | cut -d' ' -f1 > app/assinatura.sha256
+   git commit -am "Usa minha chave de assinatura" && git push
+   ```
+
+6. O APK assinado aparece em **Actions**. Sem o segredo, o build só roda os testes.
+
+**Nunca envie a chave ou a senha ao repositório.** Guarde uma cópia fora do GitHub: sem ela, não há como atualizar o app sem perder os dados. Para instalar sua versão no lugar do APK pronto, desinstale o anterior.
+
+## Limites conhecidos
+
+- O consumo é calculado, não medido. Quando o carro não informa o fluxo de ar, como na ix35, o app estima pela pressão do coletor. A precisão ainda não foi medida contra a bomba.
+- O Android Auto trata o CarDashboard como app de mídia. Por isso o cartão tem um botão de pausar e pode ocupar o lugar da música.
+- A autonomia é uma estimativa. Não conte com os últimos quilômetros.
+- Os dados ficam só no celular, sem backup.
+
+## Para desenvolvedores
+
+Kotlin com a API nativa do Android, sem bibliotecas externas. Os cálculos ficam em `nucleo`, que não depende do Android, e o resto em `app`.
+
+O projeto é guiado por especificações: comece por [CLAUDE.md](CLAUDE.md) e [specs/requisitos.md](specs/requisitos.md). O andamento está em [specs/status.md](specs/status.md).
+
+A fonte Barlow usa a licença OFL, incluída em `app/src/main/assets/Barlow-OFL.txt`.
