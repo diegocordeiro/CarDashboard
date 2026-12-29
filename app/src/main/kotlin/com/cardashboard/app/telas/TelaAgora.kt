@@ -46,7 +46,7 @@ class TelaAgora(t: MainActivity) : Tela(t) {
     }
 
     override fun atualizar() {
-        val p = Central.painel; val tipo = Central.config.tripCartao; val x = p.trip(tipo); val d = Destaque(p); val c = Central.conexao
+        val p = Central.painel; val tipo = Central.config.tripCartao; val x = p.trip(tipo); val c = Central.conexao; val d = Destaque(p, c.semDados)
         nome.text = Central.carro.nome
         conexao.text = c.texto
         conexao.setTextColor(when (c) { Conexao.CONECTADO -> Tema.verde; Conexao.SIMULACAO -> Tema.laranja; else -> Tema.suave })
@@ -68,7 +68,7 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         conectar.visibility = if (c == Conexao.DESCONECTADO && Central.config.leitor != null) View.VISIBLE else View.GONE
     }
 
-    private fun conectar() { if (!ColetaService.iniciar(tela)) tela.avisar("Não foi possível conectar", "Permita o acesso a dispositivos próximos nas configurações do Android e escolha o leitor em Ajustes.") }
+    private fun conectar() { if (!ColetaService.iniciar(tela, "botão Conectar")) tela.avisar("Não foi possível conectar", "Permita o acesso a dispositivos próximos nas configurações do Android e escolha o leitor em Ajustes.") }
 
     private fun zerar() {
         val tipo = Central.config.tripCartao

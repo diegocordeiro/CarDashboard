@@ -20,3 +20,16 @@ Marcha lenta: cerca de 900 rpm, 31 kPa e 40 °C. A fórmula MAP dá 1,6 L/h com 
 - Layout B aprovado na tela inicial. O Android Auto reduz a imagem do cartão a cerca de um terço da força, o que apaga as cores; os textos não são afetados. Por isso o cartão usa tons claros próprios.
 - A tela de reprodução em tamanho cheio foi reprovada: a imagem é pequena. As abas com blocos (RF-11) são a alternativa dentro da categoria de mídia; a testar, inclusive se piscam ao atualizar.
 - As abas funcionam na central, que mostra quatro blocos por linha. Um quinto bloco exige rolar a tela e foi reprovado.
+
+## Travamento na retomada, 29/12/2026
+
+Relato do dono do projeto: o app às vezes trava ao continuar uma medição dentro do intervalo de 30 minutos.
+
+Reproduzido no simulador (`CicloColetaTest`):
+
+- O serviço parava 10 minutos depois de começar a esperar, mas a viagem continua aberta por 30. Depois disso, a leitura dependia de abrir o app ou de um novo aviso do Bluetooth ou do Android Auto.
+- A volta do motor era percebida só pela tensão (13,2 V ou subida de 0,5 V). Com um alternador que carrega pouco, o app ficava em "Motor desligado" com o carro andando.
+
+Corrigidos por leitura do código, sem reprodução: conexão Bluetooth sem prazo, parada do serviço junto com um novo início e pausa do cartão que valia para as viagens seguintes.
+
+Falta confirmar no carro. O registro do RF-22 mostra o que aconteceu se o problema voltar.

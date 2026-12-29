@@ -48,9 +48,9 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(s: Bundle) { super.onSaveInstanceState(s); s.putInt("aba", aba) }
-    override fun onStart() { super.onStart(); Central.ouvir(ouvinte); ouvinte(); if (Central.config.conectarSozinho) ColetaService.iniciar(this) }
+    override fun onStart() { super.onStart(); Central.ouvir(ouvinte); ouvinte(); if (Central.config.conectarSozinho) ColetaService.iniciar(this, "app aberto") }
     override fun onStop() { Central.pararDeOuvir(ouvinte); super.onStop() }
-    override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) { if (Central.config.conectarSozinho) ColetaService.iniciar(this) }
+    override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) { if (Central.config.conectarSozinho) ColetaService.iniciar(this, "app aberto") }
 
     fun irParaAba(i: Int) {
         aba = i; pilha.clear()

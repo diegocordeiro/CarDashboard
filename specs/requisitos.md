@@ -74,7 +74,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | --- | --- | --- |
 | RF-05 | Calcular o consumo instantâneo | Em km/L andando e L/h parado; mostra corte de combustível quando houver |
 | RF-06 | Manter média, litros e km para A, B e geral ao mesmo tempo | Média = km totais ÷ litros totais, nunca a média das leituras |
-| RF-07 | Encerrar o trip A após 30 min com motor desligado | Parada de 29 min continua a viagem; de 31 min inicia outra |
+| RF-07 | Encerrar o trip A após 30 min com motor desligado | Parada de 29 min continua a viagem; de 31 min inicia outra. Nos dois casos a leitura volta sozinha, sem abrir o app |
 | RF-08 | Zerar o trip B ao registrar tanque cheio | O tanque anterior vai para o histórico antes de zerar |
 | RF-09 | Permitir zerar A, B ou geral manualmente | O geral pede confirmação; A e B permitem desfazer |
 
@@ -84,7 +84,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | --- | --- | --- |
 | RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Consumo instantâneo como título e, abaixo, média, km e litros, tudo em texto do Android Auto. Barra com a marca da média, trip e autonomia na metade de cima, em tons claros. Sem linha de tempo, anterior e próxima |
 | RF-11 | Mostrar A, B e geral em abas ao abrir o app na central, com quatro blocos na mesma linha, sem rolar: agora, média, km, e autonomia com litros em cores diferentes | Tocar em um bloco leva aquele trip para o cartão da tela inicial; os números se atualizam em até 5 s, sem piscar |
-| RF-12 | Ligar e desligar o cartão de mídia sem parar a gravação | Ao desligar, os controles da música voltam ao cartão |
+| RF-12 | Ligar e desligar o cartão de mídia sem parar a gravação | Ao desligar, os controles da música voltam ao cartão. O pausar da central vale só até a próxima partida; desligar de vez é em Ajustes |
 | RF-13 | Oferecer o mesmo painel como widget | Aparece no cartão do Android Auto quando o recurso existir no celular |
 
 ### Abastecimento e histórico
@@ -99,6 +99,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | RF-19 | Guardar o histórico de viagens com gráficos | Lista por data; cada viagem mostra consumo no tempo, km, litros e custo |
 | RF-20 | Configurar o percentual de etanol na gasolina comum e na premium | Vale do próximo abastecimento em diante. Ao mudar de 30% para 32%, abastecimentos, viagens e custos anteriores ficam idênticos |
 | RF-21 | Cadastrar mais de um carro, cada um com nome, capacidade do tanque e cilindrada | Trips, abastecimentos, histórico e calibração ficam separados por carro; trocar de carro não altera os dados do outro |
+| RF-22 | Registrar conexões e falhas no celular para diagnóstico | O motorista compartilha o registro em Ajustes; nada é enviado sozinho e endereços de Bluetooth não são gravados |
 
 ## Regras de cálculo
 
@@ -139,7 +140,7 @@ As metas são propostas iniciais e devem ser revistas após o teste no carro.
 | RNF-04 | Legibilidade | Tema claro e escuro, contraste mínimo de 4,5:1, sem depender só da cor |
 | RNF-05 | Só leitura | O app nunca apaga falhas nem envia comandos que alterem o carro |
 | RNF-06 | Confiabilidade | Se o app fechar, perde no máximo 10 s de dados |
-| RNF-07 | Bateria do carro | Consultas param em até 60 s após o motor desligar |
+| RNF-07 | Bateria do carro | Consultas ao carro param em até cerca de 1 min após o motor desligar. Voltam só com sinal de uso: tensão da bateria subindo ou Android Auto ligado |
 | RNF-08 | Bateria do celular | Até 5% por hora em uso, sem contar o Android Auto |
 | RNF-09 | Privacidade | Dados só no celular; sem conta, internet ou localização de GPS |
 | RNF-10 | Testabilidade | Todo o cálculo roda sem carro, com um simulador de ELM327 |

@@ -12,7 +12,9 @@ import com.cardashboard.app.Central
 import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.ColetaService
+import com.cardashboard.app.servico.Diario
 import com.cardashboard.nucleo.contratos.Carro
+import kotlin.concurrent.thread
 
 @SuppressLint("MissingPermission")
 fun MainActivity.pareados(): List<BluetoothDevice> {
@@ -54,8 +56,9 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
                 cheio(opcao("Leitor OBD2", nomeBluetooth(cfg.leitor)) { escolherBluetooth("Escolha o leitor") { ColetaService.parar(tela); cfg.leitor = it; recarregar() } })
                 cheio(chave("Conectar sozinho", cfg.conectarSozinho) { cfg.conectarSozinho = it })
                 cheio(opcao("Sensores do carro", "") { abrir { TelaSensores(tela) } })
+                cheio(opcao("Compartilhar diagnóstico", "") { diagnostico() })
                 cheio(opcao("Corrigir etanol no tanque", "${Formato.n(Central.painel.etanolPct, 0)}%") { etanolNoTanque() })
-                cheio(chave("Simular um carro", Central.simulando) { ColetaService.parar(tela); Central.simular(it); if (it) ColetaService.iniciar(tela); recarregar() })
+                cheio(chave("Simular um carro", Central.simulando) { ColetaService.parar(tela); Central.simular(it); if (it) ColetaService.iniciar(tela, "simulação"); recarregar() })
             })
             cheio(cartao(4) {
                 cheio(texto("Cartão no Android Auto", 20f, forte = true))
@@ -83,6 +86,13 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
     ) {
         try { tela.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.google.android.projection.gearhead"))) }
         catch (e: android.content.ActivityNotFoundException) { tela.avisar("Android Auto não encontrado", "Procure por Android Auto nas configurações do celular.") }
+    }
+
+    private fun diagnostico() {
+        thread {
+            val r = Diario.relatorio(tela)
+            tela.runOnUiThread { if (!tela.isDestroyed) tela.compartilharArquivo("diagnostico-${System.currentTimeMillis()}.txt", "text/plain", r) }
+        }
     }
 
     private fun trocar() {

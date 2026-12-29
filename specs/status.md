@@ -18,6 +18,8 @@
 | RF-21 Vários carros | `nucleo/trips`, `app/dados` | Regra testada |
 | RNF-01, 02, 07, 08 Precisão, ritmo e bateria | | Medir no carro |
 | RNF-05 Só leitura | `nucleo/obd/PoliticaComandos.kt` | Testado |
+| Retomada depois de uma pausa (RF-07) | `nucleo/obd/CicloColeta.kt` | Testado no simulador; confirmar no carro |
+| RF-22 Registro de diagnóstico | `app/servico/Diario.kt` | A confirmar no celular |
 
 ## Limites conhecidos
 

@@ -13,6 +13,6 @@ class CarroConectadoReceiver : BroadcastReceiver() {
         val d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
         val carro = Central.banco.carros().firstOrNull { it.bluetoothCentral == d.address } ?: return
         Central.trocarCarro(carro.id)
-        ColetaService.iniciar(ctx)
+        ColetaService.iniciar(ctx, "central conectada por Bluetooth")
     }
 }

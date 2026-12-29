@@ -24,8 +24,12 @@ import com.cardashboard.app.painel.Desenho
 import com.cardashboard.app.painel.Destaque
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.painel.NOITE
+import com.cardashboard.app.servico.AndroidAuto
 import com.cardashboard.app.servico.ColetaService
+import com.cardashboard.app.servico.Diario
+import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.TipoTrip
+import java.util.concurrent.Executors
 
 /**
  * Mostra o painel no cartão de mídia do Android Auto, no lugar da capa do álbum.
@@ -37,13 +41,20 @@ class CartaoService : MediaBrowserService() {
     private var faixa: AudioTrack? = null
     private var foco: AudioFocusRequest? = null
     private var modoAplicado: ModoCartao? = null
+    /** Pausa feita na central ou pelo Android. Vale só até a próxima partida; desligar de vez é em Ajustes (RF-12). */
+    private var pausado = false
+    private var semMotorMs = 0L
+    private var vigiaMs = 0L
+    private val consultas = Executors.newSingleThreadExecutor()
     private var blocosMs = 0L
     private var blocosVistos = emptyMap<TipoTrip, String>()
 
     private val ciclo = object : Runnable {
         override fun run() {
+            retomar()
             publicar()
             atualizarBlocos()
+            vigiarColeta()
             relogio.postDelayed(this, Central.config.intervaloCartaoS * 1000L)
         }
     }
@@ -52,10 +63,11 @@ class CartaoService : MediaBrowserService() {
         super.onCreate()
         sessao = MediaSession(this, "consumo").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { Central.config.cartaoAtivo = true; publicar() }
-                override fun onPause() { Central.config.cartaoAtivo = false; publicar() }
+                override fun onPlay() { pausado = false; Central.config.cartaoAtivo = true; publicar() }
+                override fun onPause() { pausar("comando de pausa") }
                 override fun onStop() = onPause()
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    pausado = false
                     Central.config.cartaoAtivo = true
                     trocar(TipoTrip.entries.firstOrNull { it.name == mediaId?.substringBefore('/') } ?: TipoTrip.A)
                 }
@@ -67,6 +79,7 @@ class CartaoService : MediaBrowserService() {
 
     override fun onDestroy() {
         relogio.removeCallbacks(ciclo)
+        consultas.shutdown()
         aplicarModo(null)
         sessao.release()
         super.onDestroy()
@@ -74,11 +87,38 @@ class CartaoService : MediaBrowserService() {
 
     private fun trocar(t: TipoTrip) { Central.config.tripCartao = t; publicar() }
 
+    private fun pausar(motivo: String) {
+        if (!pausado) Diario.anotar("Cartão pausado: $motivo")
+        pausado = true
+        publicar()
+    }
+
+    /** O Android Auto pode pausar o cartão ao desligar o carro. Sem isto, ele continuaria parado na partida seguinte. */
+    private fun retomar() {
+        val agora = SystemClock.elapsedRealtime()
+        val estado = Central.painel.estado
+        if (estado == EstadoMotor.DESLIGADO || estado == EstadoMotor.SEM_DADOS) {
+            if (semMotorMs == 0L) semMotorMs = agora
+            return
+        }
+        if (pausado && semMotorMs != 0L && agora - semMotorMs > 30_000) { pausado = false; Diario.anotar("Cartão retomado na partida") }
+        semMotorMs = 0
+    }
+
+    /** Última garantia: com o Android Auto na tela, a leitura precisa estar rodando (RF-01). */
+    private fun vigiarColeta() {
+        val agora = SystemClock.elapsedRealtime()
+        if (ColetaService.rodando || !Central.config.conectarSozinho || agora - vigiaMs < 20_000) return
+        vigiaMs = agora
+        consultas.execute { if (AndroidAuto.conectado(this)) relogio.post { ColetaService.iniciar(this, "vigia do cartão") } }
+    }
+
     private fun publicar() {
-        val ativo = Central.config.cartaoAtivo
+        val ligado = Central.config.cartaoAtivo
+        val ativo = ligado && !pausado
         aplicarModo(if (ativo) Central.config.modoCartao else null)
         val painel = Central.painel
-        val d = Destaque(painel)
+        val d = Destaque(painel, Central.conexao.semDados)
         sessao.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
@@ -87,7 +127,7 @@ class CartaoService : MediaBrowserService() {
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f, SystemClock.elapsedRealtime())
                 .build()
         )
-        if (ativo) {
+        if (ligado) { // mesmo pausado, para nunca mostrar um número velho
             val t = Central.config.tripCartao
             sessao.setMetadata(
                 MediaMetadata.Builder()
@@ -110,7 +150,6 @@ class CartaoService : MediaBrowserService() {
     /** Sem número para mostrar, diz o que falta em vez de deixar traços. */
     private fun orientacao(t: TipoTrip): String = when {
         Central.config.leitor == null && !Central.simulando -> "Escolha o leitor no celular"
-        Central.conexao == Conexao.DESCONECTADO || Central.conexao == Conexao.PROCURANDO -> Central.conexao.texto
         else -> resumo(t)
     }
 
@@ -124,7 +163,7 @@ class CartaoService : MediaBrowserService() {
         if (m == null || m == ModoCartao.M1) return
         val atributos = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
         if (m == ModoCartao.M3) foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(atributos)
-            .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS) { Central.config.cartaoAtivo = false; publicar() } }
+            .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS) pausar("outro app assumiu o áudio") }
             .build().also { audio.requestAudioFocus(it) }
         val amostras = 8000
         faixa = AudioTrack.Builder().setAudioAttributes(atributos)
@@ -138,7 +177,10 @@ class CartaoService : MediaBrowserService() {
         val permitido = uid == Process.myUid() || uid == Process.SYSTEM_UID || pacote == ANDROID_AUTO
         if (!permitido) return null
         // O Android Auto acabou de abrir: é a segunda chance de iniciar a gravação sozinho.
-        if (pacote == ANDROID_AUTO && Central.config.conectarSozinho) ColetaService.iniciar(this)
+        if (pacote == ANDROID_AUTO) {
+            pausado = false
+            if (Central.config.conectarSozinho) ColetaService.iniciar(this, "Android Auto aberto")
+        }
         return BrowserRoot(RAIZ, Bundle().apply {
             putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1) // lista
             putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2) // grade de blocos
@@ -158,7 +200,7 @@ class CartaoService : MediaBrowserService() {
     }
 
     private fun blocos(t: TipoTrip): List<MediaItem> {
-        val d = Destaque(Central.painel)
+        val d = Destaque(Central.painel, Central.conexao.semDados)
         val x = Central.painel.trip(t)
         fun item(id: String, titulo: String, imagem: Bitmap) =
             MediaItem(MediaDescription.Builder().setMediaId("${t.name}/$id").setTitle(titulo).setIconBitmap(imagem).build(), MediaItem.FLAG_PLAYABLE)
@@ -179,7 +221,7 @@ class CartaoService : MediaBrowserService() {
     private fun atualizarBlocos() {
         val agora = SystemClock.elapsedRealtime()
         if (agora - blocosMs < 5_000) return
-        val p = Central.painel; val d = Destaque(p)
+        val p = Central.painel; val d = Destaque(p, Central.conexao.semDados)
         val atual = TipoTrip.entries.associateWith { t ->
             val x = p.trip(t); "${d.numero}${d.situacao}|${Formato.n(x.mediaKmL)}|${Formato.curto(x.litros)}|${Formato.curto(x.km)}|${Formato.autonomia(p)}"
         }
