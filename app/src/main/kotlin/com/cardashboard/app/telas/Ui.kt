@@ -1,7 +1,9 @@
 package com.cardashboard.app.telas
 
 import android.app.AlertDialog
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -10,6 +12,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -102,6 +105,16 @@ fun Context.escolher(tituloS: String, itens: List<String>, acao: (Int) -> Unit) 
 
 fun Context.avisar(tituloS: String, mensagem: String, sim: String = "OK", nao: String? = null, acao: () -> Unit = {}) {
     AlertDialog.Builder(this).setTitle(tituloS).setMessage(mensagem).setPositiveButton(sim) { _, _ -> acao() }.apply { nao?.let { setNegativeButton(it, null) } }.show()
+}
+
+/** Salva em Downloads e abre a tela de compartilhar. */
+fun MainActivity.compartilharArquivo(nome: String, tipo: String, conteudo: String) {
+    val v = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, nome); put(MediaStore.Downloads.MIME_TYPE, tipo) }
+    try {
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("sem acesso a Downloads")
+        contentResolver.openOutputStream(uri)!!.use { it.write(conteudo.toByteArray()) }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Compartilhar"))
+    } catch (e: Exception) { avisar("Não foi possível salvar", e.message ?: "Tente de novo.") }
 }
 
 class BarraView(ctx: Context) : View(ctx) {

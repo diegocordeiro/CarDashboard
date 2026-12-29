@@ -37,7 +37,7 @@ object Formato {
 }
 
 /** O que o número grande e a barra mostram em cada estado do motor. */
-class Destaque(p: Painel) {
+class Destaque(p: Painel, semDados: String = "Sem dados do carro") {
     val porHora = p.estado == EstadoMotor.PARADO || p.estado == EstadoMotor.CORTE
     val numero = when (p.estado) {
         EstadoMotor.ANDANDO -> Formato.n(p.kmL)
@@ -56,7 +56,7 @@ class Destaque(p: Painel) {
     val mostraMedia = p.estado != EstadoMotor.PARADO
     val situacao: String? = when (p.estado) {
         EstadoMotor.PARADO -> "Parado"; EstadoMotor.CORTE -> "Corte de combustível"
-        EstadoMotor.DESLIGADO -> "Motor desligado"; EstadoMotor.SEM_DADOS -> "Sem dados do carro"; else -> null
+        EstadoMotor.DESLIGADO -> "Motor desligado"; EstadoMotor.SEM_DADOS -> semDados; else -> null
     }
 }
 

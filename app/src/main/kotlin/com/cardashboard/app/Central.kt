@@ -7,6 +7,7 @@ import android.os.Looper
 import com.cardashboard.app.dados.AbastecimentoSalvo
 import com.cardashboard.app.dados.Banco
 import com.cardashboard.app.dados.Config
+import com.cardashboard.app.servico.Diario
 import com.cardashboard.nucleo.contratos.Abastecimento
 import com.cardashboard.nucleo.contratos.Carro
 import com.cardashboard.nucleo.contratos.Leitura
@@ -20,12 +21,15 @@ import com.cardashboard.nucleo.trips.MotorConsumo
 import java.util.concurrent.CopyOnWriteArraySet
 
 class App : Application() {
-    override fun onCreate() { super.onCreate(); Central.iniciar(this) }
+    override fun onCreate() { super.onCreate(); Diario.iniciar(this); Central.iniciar(this) }
 }
 
 enum class Conexao(val texto: String) {
     DESCONECTADO("Leitor desconectado"), PROCURANDO("Procurando o leitor"), CONECTADO("Leitor conectado"),
-    ESPERA("Motor desligado"), SIMULACAO("Simulação")
+    ESPERA("Motor desligado"), SIMULACAO("Simulação");
+
+    /** O que dizer no lugar do consumo: o motivo, quando se sabe qual é. */
+    val semDados get() = if (this == CONECTADO || this == SIMULACAO) "Sem dados do carro" else texto
 }
 
 /** Ponto único entre a coleta, as telas e o carro. Tudo que muda o motor de cálculo passa pela [trava]. */
@@ -54,6 +58,7 @@ object Central {
     val painel: Painel get() = motor.painel
     val carro: Carro get() = motor.carro
     val tanque get() = motor.estado.tanque
+    val ultimoMotorMs: Long? get() = motor.estado.ultimoMotorMs
 
     fun iniciar(ctx: Context) {
         banco = Banco(ctx.applicationContext)

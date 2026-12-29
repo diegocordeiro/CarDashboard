@@ -1,8 +1,5 @@
 package com.cardashboard.app.telas
 
-import android.content.ContentValues
-import android.content.Intent
-import android.provider.MediaStore
 import android.view.View
 import android.widget.LinearLayout
 import com.cardashboard.app.Central
@@ -68,11 +65,6 @@ class TelaSensores(t: MainActivity) : Tela(t) {
             r.sensores.forEach { append("${it.pid.comando};${it.pid.nome};${it.situacao};${it.respostasPct}%;${it.ultimo ?: ""}\n") }
             append("\n")
         }
-        val v = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, "sensores-${System.currentTimeMillis()}.csv"); put(MediaStore.Downloads.MIME_TYPE, "text/csv") }
-        try {
-            val uri = tela.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("sem acesso a Downloads")
-            tela.contentResolver.openOutputStream(uri)!!.use { it.write((cab + r.csv).toByteArray()) }
-            tela.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Compartilhar relatório"))
-        } catch (e: Exception) { tela.avisar("Não foi possível salvar", e.message ?: "Tente de novo.") }
+        tela.compartilharArquivo("sensores-${System.currentTimeMillis()}.csv", "text/csv", cab + r.csv)
     }
 }

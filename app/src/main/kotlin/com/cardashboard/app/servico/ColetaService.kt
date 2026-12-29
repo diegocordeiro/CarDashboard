@@ -7,14 +7,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import com.cardashboard.app.Central
 import com.cardashboard.app.Conexao
 import com.cardashboard.app.R
@@ -22,147 +26,194 @@ import com.cardashboard.app.carro.ConsumoWidget
 import com.cardashboard.app.painel.Destaque
 import com.cardashboard.app.telas.MainActivity
 import com.cardashboard.nucleo.contratos.EstadoMotor
+import com.cardashboard.nucleo.contratos.Leitura
+import com.cardashboard.nucleo.obd.AmbienteColeta
 import com.cardashboard.nucleo.obd.Canal
 import com.cardashboard.nucleo.obd.CanalSimulado
+import com.cardashboard.nucleo.obd.CicloColeta
 import com.cardashboard.nucleo.obd.ClienteElm
-import com.cardashboard.nucleo.obd.Coletor
-import com.cardashboard.nucleo.obd.Pid
+import com.cardashboard.nucleo.obd.Fase
 import com.cardashboard.nucleo.obd.TesteSensores
 import java.io.Closeable
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
 
-/** Mantém a conexão com o leitor e a gravação em segundo plano. */
+/** Problema que o motorista resolve no celular; a mensagem aparece na tela. */
+private class Pendencia(mensagem: String) : IOException(mensagem)
+
+/**
+ * Mantém a leitura em segundo plano. As decisões de quando ler, esperar e desistir ficam em [CicloColeta],
+ * que tem testes; aqui ficam só o Android e o Bluetooth.
+ */
 class ColetaService : Service() {
-    @Volatile private var ativo = false
-    @Volatile private var canalAberto: Closeable? = null
-    private var linha: Thread? = null
+    private val principal = Handler(Looper.getMainLooper())
+
+    // Os dois só mudam na linha principal.
+    private var sessao: Sessao? = null
+    private var ultimoInicio = 0
+
+    /** O carro ou o Android Auto se conectou ao celular: tenta ler já, sem esperar o próximo ciclo. */
+    private val sinais = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            AndroidAuto.mudou()
+            sessao?.acordar()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        rodando = true
+        // Exportado porque o Bluetooth e o Android Auto são outros apps. Um aviso falso só antecipa uma tentativa.
+        registerReceiver(sinais, IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED).apply { addAction(AndroidAuto.MUDANCA) }, RECEIVER_EXPORTED)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(1, notificacao("Procurando o leitor"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        if (!ativo) {
-            ativo = true
-            linha = Thread({ laco() }, "coleta").apply { start() }
+        ultimoInicio = startId
+        try {
+            startForeground(1, notificacao(Central.conexao.texto), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: RuntimeException) { // o Android pode recusar ao recriar o serviço sozinho
+            Diario.anotar("O Android recusou o serviço: ${e.javaClass.simpleName}")
+            stopSelf()
+            return START_NOT_STICKY
         }
+        sessao?.acordar() ?: abrirSessao()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        ativo = false
-        try { canalAberto?.close() } catch (_: IOException) { }
-        linha?.interrupt()
+        rodando = false
+        unregisterReceiver(sinais)
+        sessao?.encerrar()
+        sessao = null
         Central.gravar()
         Central.testeProgresso = null
         Central.mudarConexao(Conexao.DESCONECTADO)
+        Diario.anotar("Serviço encerrado")
         super.onDestroy()
     }
 
-    private fun laco() {
-        var ultimoSucesso = SystemClock.elapsedRealtime()
-        try {
-            while (ativo) {
-                Central.mudarConexao(Conexao.PROCURANDO, Central.aviso)
-                try {
-                    val canal = abrirCanal()
-                    canalAberto = canal as? Closeable
-                    val desligouDeVez = conversar(canal) { ultimoSucesso = SystemClock.elapsedRealtime() }
-                    if (desligouDeVez) break
-                } catch (e: IOException) {
-                    Log.w("Coleta", "Conexão perdida", e)
-                    Central.mudarConexao(Conexao.PROCURANDO, "Não consegui falar com o leitor. Feche o Car Scanner, ligue a ignição e confira se o leitor está encaixado.")
-                } finally {
-                    try { canalAberto?.close() } catch (_: IOException) { }
-                    canalAberto = null
-                    Central.testeProgresso = null
-                }
-                if (SystemClock.elapsedRealtime() - ultimoSucesso > DESISTIR_MS) break
-                Thread.sleep(5_000)
-            }
-        } catch (_: InterruptedException) {
-        } catch (e: Exception) {
-            Log.e("Coleta", "Falha na coleta", e)
-            Central.mudarConexao(Conexao.DESCONECTADO, e.message)
-        }
-        if (ativo) stopSelf()
+    private fun abrirSessao() { sessao = Sessao().also { it.iniciar() } }
+
+    private fun terminou(s: Sessao) {
+        if (sessao !== s) return
+        sessao = null
+        if (Central.simulando != s.simulando) abrirSessao()
+        // Se outro início já estiver a caminho, o serviço continua e onStartCommand abre a próxima sessão.
+        else stopSelfResult(ultimoInicio)
     }
 
-    @SuppressLint("MissingPermission")
-    private fun abrirCanal(): Canal {
-        if (Central.simulando) return CanalSimulado({ System.currentTimeMillis() })
-        val endereco = Central.config.leitor ?: throw IOException("Nenhum leitor escolhido")
-        val adaptador = getSystemService(BluetoothManager::class.java).adapter
-        if (adaptador == null || !adaptador.isEnabled) throw IOException("Bluetooth desligado")
-        return CanalBluetooth.conectar(adaptador.getRemoteDevice(endereco))
-    }
-
-    /** Devolve verdadeiro quando o carro foi desligado e o serviço pode parar. */
-    private fun conversar(canal: Canal, sucesso: () -> Unit): Boolean {
-        val cliente = ClienteElm(canal)
+    private inner class Sessao : AmbienteColeta {
         val simulando = Central.simulando
-        val leitor = cliente.iniciar()
-        var coletor = novoColetor(cliente)
-        sucesso()
-        Central.mudarConexao(if (simulando) Conexao.SIMULACAO else Conexao.CONECTADO)
-        var semMotorDesde: Long? = null
-        var telaMs = 0L
-        while (ativo && Central.simulando == simulando) {
-            if (Central.testePedido) { testar(cliente, leitor); coletor = novoColetor(cliente) }
-            val l = coletor.ler()
-            Central.processar(l)
-            sucesso()
-            val agora = SystemClock.elapsedRealtime()
-            val semMotor = Central.painel.estado.let { it == EstadoMotor.DESLIGADO || it == EstadoMotor.SEM_DADOS }
-            semMotorDesde = if (semMotor) semMotorDesde ?: agora else null
-            if (semMotorDesde != null && agora - semMotorDesde > 60_000) {
-                if (!esperarMotor(cliente)) return true
-                semMotorDesde = null
-                coletor = novoColetor(cliente)
-                Central.mudarConexao(Conexao.CONECTADO)
+        private val espera = ReentrantLock()
+        private val sinal = espera.newCondition()
+        private var acordado = false
+        @Volatile private var encerrada = false
+        @Volatile private var aberto: Closeable? = null
+        private var telaMs = 0L
+        private var ultimaFase = ""
+
+        fun iniciar() = thread(name = "coleta") {
+            UMA_POR_VEZ.withLock { // a sessão anterior precisa soltar o leitor, que atende um por vez
+                var falhas = 0
+                while (ativo && falhas < 5) {
+                    try { CicloColeta(this).executar(); break } catch (e: Exception) {
+                        falhas++
+                        Diario.anotar("Falha na coleta: ${e.stackTraceToString().lines().take(12).joinToString("\n")}")
+                        dormir(5_000)
+                    }
+                }
             }
-            if (agora - telaMs > 3_000) { telaMs = agora; atualizarFora() }
+            principal.post { terminou(this) }
+        }
+
+        fun encerrar() {
+            encerrada = true
+            acordar()
+            val canal = aberto
+            if (canal != null) thread { canal.close() } // pode demorar; não prende a tela
+        }
+
+        fun acordar() = espera.withLock { acordado = true; sinal.signalAll() }
+
+        override val ativo get() = !encerrada && Central.simulando == simulando
+        override fun agora() = SystemClock.elapsedRealtime()
+        override fun relogio() = System.currentTimeMillis()
+        override fun dormir(ms: Long) = espera.withLock {
+            if (!acordado && ativo) sinal.await(ms, TimeUnit.MILLISECONDS)
+            acordado = false
+        }
+
+        override fun centralLigada() = !simulando && AndroidAuto.conectado(this@ColetaService)
+        override fun desdeMotorMs() = Central.ultimoMotorMs?.let { (relogio() - it).coerceAtLeast(0) }
+
+        @SuppressLint("MissingPermission")
+        override fun conectar(): Canal {
+            if (simulando) return CanalSimulado({ System.currentTimeMillis() })
+            val endereco = Central.config.leitor ?: throw Pendencia("Escolha o leitor em Ajustes.")
+            val adaptador = getSystemService(BluetoothManager::class.java).adapter
+            if (adaptador == null || !adaptador.isEnabled) throw Pendencia("Ligue o Bluetooth do celular.")
+            return try {
+                CanalBluetooth.conectar(adaptador.getRemoteDevice(endereco)) {
+                    aberto = it
+                    if (!ativo) throw IOException("Sessão encerrada")
+                }
+            } catch (e: RuntimeException) { throw IOException("Falha do Bluetooth: $e", e) }
+        }
+
+        override fun desconectar() {
+            aberto?.close()
+            aberto = null
+            Central.testeProgresso = null
+        }
+
+        override fun mudou(fase: Fase, erro: IOException?) {
+            if (!ativo) return
+            val aviso = when (erro) {
+                null -> null
+                is Pendencia -> erro.message
+                else -> "Não consegui falar com o leitor. Feche o Car Scanner, ligue a ignição e confira se o leitor está encaixado."
+            }
+            if (fase == Fase.ESPERA) Central.gravar()
+            Central.mudarConexao(when (fase) {
+                Fase.PROCURANDO -> Conexao.PROCURANDO
+                Fase.ESPERA -> Conexao.ESPERA
+                Fase.LENDO -> if (simulando) Conexao.SIMULACAO else Conexao.CONECTADO
+            }, aviso)
+            atualizarFora()
+            val resumo = fase.name + (erro?.let { ": ${it.message}" } ?: "")
+            if (resumo != ultimaFase) { ultimaFase = resumo; Diario.anotar(resumo) }
+        }
+
+        override fun leitura(l: Leitura): Boolean {
+            if (!ativo) return false
+            Central.processar(l)
+            if (agora() - telaMs > 3_000) { telaMs = agora(); atualizarFora() }
             if (simulando) Thread.sleep(250)
+            return Central.painel.estado.let { it != EstadoMotor.DESLIGADO && it != EstadoMotor.SEM_DADOS }
         }
-        return false
-    }
 
-    private fun novoColetor(cliente: ClienteElm): Coletor {
-        val declarados = cliente.declarados()
-        if (declarados.isEmpty()) throw IOException("O carro não respondeu")
-        return Coletor(cliente, declarados) { System.currentTimeMillis() }.also {
-            if (Pid.ETANOL.codigo !in declarados) it.etanolFabricante = cliente.etanolFabricante()
+        override fun entreLeituras(cliente: ClienteElm, leitor: String) {
+            if (!Central.testePedido) return
+            Central.testePedido = false
+            Central.testeProgresso = 0
+            Central.avisarMudanca()
+            Central.relatorio = TesteSensores(cliente) { agora() }
+                .executar(leitor, 60_000, { ativo }) { Central.testeProgresso = it; Central.avisarMudanca() }
+            Central.testeProgresso = null
+            Central.avisarMudanca()
         }
-    }
-
-    /** Com o motor desligado pergunta só a tensão, que o leitor mede sozinho, sem acordar o carro (RNF-07). */
-    private fun esperarMotor(cliente: ClienteElm): Boolean {
-        Central.gravar()
-        Central.mudarConexao(Conexao.ESPERA)
-        atualizarFora()
-        val repouso = cliente.tensao() ?: return false
-        val fim = SystemClock.elapsedRealtime() + DESISTIR_MS
-        while (ativo && SystemClock.elapsedRealtime() < fim) {
-            Thread.sleep(15_000)
-            val v = cliente.tensao() ?: continue
-            if (v >= 13.2 || v - repouso >= 0.5) return true
-        }
-        return false
-    }
-
-    private fun testar(cliente: ClienteElm, leitor: String) {
-        Central.testePedido = false
-        Central.testeProgresso = 0
-        Central.avisarMudanca()
-        Central.relatorio = TesteSensores(cliente) { SystemClock.elapsedRealtime() }
-            .executar(leitor, 60_000, { ativo }) { Central.testeProgresso = it; Central.avisarMudanca() }
-        Central.testeProgresso = null
-        Central.avisarMudanca()
     }
 
     private fun atualizarFora() {
-        val d = Destaque(Central.painel)
-        val texto = if (Central.conexao == Conexao.ESPERA) "Motor desligado" else "${d.numero} ${d.unidade}, ${Central.carro.nome}"
-        getSystemService(NotificationManager::class.java).notify(1, notificacao(texto))
+        val c = Central.conexao
+        val d = Destaque(Central.painel, c.semDados)
+        val lendo = c == Conexao.CONECTADO || c == Conexao.SIMULACAO
+        getSystemService(NotificationManager::class.java).notify(1, notificacao(if (lendo) "${d.numero} ${d.unidade}, ${Central.carro.nome}" else c.texto))
         ConsumoWidget.atualizar(this)
     }
 
@@ -177,14 +228,24 @@ class ColetaService : Service() {
     }
 
     companion object {
-        private const val DESISTIR_MS = 10 * 60_000L
+        private val UMA_POR_VEZ = ReentrantLock()
+
+        @Volatile var rodando = false
+            private set
 
         fun temPermissao(c: Context) = c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-        /** Falha em silêncio se o Android não permitir iniciar agora; o app tenta de novo ao ser aberto. */
-        fun iniciar(c: Context): Boolean {
+        /** Devolve falso se o Android não permitir iniciar agora. O cartão da central e a abertura do app tentam de novo. */
+        fun iniciar(c: Context, motivo: String): Boolean {
             if (!temPermissao(c) || (Central.config.leitor == null && !Central.simulando)) return false
-            return try { c.startForegroundService(Intent(c, ColetaService::class.java)); true } catch (e: IllegalStateException) { Log.w("Coleta", "Início bloqueado", e); false }
+            return try {
+                c.startForegroundService(Intent(c, ColetaService::class.java))
+                if (!rodando) Diario.anotar("Início pedido: $motivo")
+                true
+            } catch (e: RuntimeException) {
+                Diario.anotar("Início bloqueado ($motivo): ${e.javaClass.simpleName}")
+                false
+            }
         }
 
         fun parar(c: Context) { c.stopService(Intent(c, ColetaService::class.java)) }
