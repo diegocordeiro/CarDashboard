@@ -9,6 +9,15 @@ enum class ModoCartao(val nome: String) {
     M1("M1: sem áudio"), M2("M2: áudio em silêncio"), M3("M3: assume o áudio")
 }
 
+/** As quatro abas da central, na ordem em que aparecem (RF-11). Sem [trip], é a temperatura do ar. */
+enum class Vista(val nome: String, val trip: TipoTrip?) {
+    VIAGEM("Viagem", TipoTrip.A), TANQUE("Tanque", TipoTrip.B), TOTAL("Total", TipoTrip.GERAL), AR("Ar", null);
+
+    fun proxima() = entries[(ordinal + 1) % entries.size]
+
+    companion object { fun de(t: TipoTrip) = entries.first { it.trip == t } }
+}
+
 class Config(ctx: Context) {
     private val p = ctx.getSharedPreferences("config", Context.MODE_PRIVATE)
 
@@ -33,9 +42,12 @@ class Config(ctx: Context) {
     var intervaloCartaoS: Int
         get() = p.getInt("intervaloCartao", 2)
         set(v) = p.edit().putInt("intervaloCartao", v).apply()
-    var tripCartao: TipoTrip
-        get() = TipoTrip.entries[p.getInt("tripCartao", 0).coerceIn(0, 2)]
-        set(v) = p.edit().putInt("tripCartao", v.ordinal).apply()
+    /** O que o cartão da central e o widget mostram. */
+    var vista: Vista
+        get() = Vista.entries[p.getInt("vista", tripCartao.ordinal).coerceIn(0, Vista.entries.lastIndex)]
+        set(v) = p.edit().putInt("vista", v.ordinal).apply { v.trip?.let { putInt("tripCartao", it.ordinal) } }.apply()
+    /** O último trip mostrado, para voltar a ele depois da temperatura. */
+    val tripCartao: TipoTrip get() = TipoTrip.entries[p.getInt("tripCartao", 0).coerceIn(0, 2)]
     var carroAtivo: Long
         get() = p.getLong("carroAtivo", 0)
         set(v) = p.edit().putLong("carroAtivo", v).apply()

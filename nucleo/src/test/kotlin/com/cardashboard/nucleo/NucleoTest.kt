@@ -38,12 +38,18 @@ class ObdTest {
             assertNull(r, Pid.RPM.valor(r))
     }
 
+    @Test fun `RF03 junta os sensores de todos os modulos que respondem`() {
+        // O câmbio automático pode responder antes do motor, declarando só velocidade e rotação.
+        val c = ClienteElm(object : Canal { override fun perguntar(comando: String) = when (comando) { "0100" -> "410000180000\r4100BE3EA813\r\r>"; "0120" -> "412080000000\r>"; else -> "NO DATA\r>" } })
+        assertTrue(c.declarados().containsAll(listOf(0x03, 0x0B, 0x0C, 0x0D, 0x0F, 0x20, 0x21)))
+    }
+
     @Test fun `T08 converte cada PID`() {
         val casos = mapOf(
             Pid.INJECAO to ("41030400" to 4.0), Pid.CARGA to ("4104FF" to 100.0), Pid.CORRECAO_CURTA to ("410680" to 0.0),
             Pid.CORRECAO_LONGA to ("410790" to 12.5), Pid.MAP to ("410B65" to 101.0), Pid.RPM to ("410C0BB8" to 750.0),
             Pid.VELOCIDADE to ("410D3C" to 60.0), Pid.AR to ("410F41" to 25.0), Pid.MAF to ("411005E6" to 15.1),
-            Pid.BORBOLETA to ("411133" to 20.0), Pid.NIVEL to ("412F33" to 20.0), Pid.LAMBDA to ("41448000" to 1.0),
+            Pid.BORBOLETA to ("411133" to 20.0), Pid.NIVEL to ("412F33" to 20.0), Pid.AMBIENTE to ("414646" to 30.0), Pid.LAMBDA to ("41448000" to 1.0),
             Pid.TIPO_COMBUSTIVEL to ("415101" to 1.0), Pid.ETANOL to ("415233" to 20.0), Pid.VAZAO to ("415E0064" to 5.0),
         )
         assertEquals(Pid.entries.toSet(), casos.keys)
@@ -189,9 +195,10 @@ class MotorTest {
     @Test fun `RF16 calibracao soma parciais e exige dois tanques cheios`() {
         val m = MotorConsumo(carro)
         assertNull(m.abastecer(abast(40.0)).calibracaoProposta)
-        m.estado = m.estado.copy(b = Trip(300.0, 30.0))
-        m.abastecer(abast(10.0, false))
-        val r = m.abastecer(abast(23.0))
+        m.rodar(1000, 3 * 3600)
+        val medido = m.painel.b.litros
+        m.abastecer(abast(medido * 0.3, false))
+        val r = m.abastecer(abast(medido * 0.8))
         assertEquals(1.1, r.calibracaoProposta!!, 0.001)
         assertEquals(1.0, m.carro.calibracao, 0.0)
     }
@@ -209,11 +216,320 @@ class MotorTest {
         val antes = m.estado
         m.abastecer(abast(38.0, c = Combustivel.ETANOL, pct = 100.0))
         m.rodar(1000, 600)
-        m.corrigirAbastecimento(antes, null)
+        m.corrigirAbastecimento(antes, null, 5)
         assertEquals(110.0, m.painel.b.km, 0.01)
         assertEquals(510.0, m.painel.geral.km, 0.01)
         assertEquals(0.32, m.estado.tanque.etanolFracao, 0.0)
         assertTrue(m.estado.tanque.litros!! < 20)
+    }
+
+    /** Abastece, roda 10 km, zera os [trips] e roda mais 10 km. Devolve o estado de antes de abastecer. */
+    private fun MotorConsumo.abastecerRodarZerar(a: Abastecimento, vararg trips: TipoTrip): EstadoCarro {
+        val antes = estado
+        abastecer(a); rodar(1000, 600)
+        trips.forEach { zerar(it, 601_500) }
+        rodar(602_000, 600)
+        return antes
+    }
+    private fun comHistorico() = MotorConsumo(carro, EstadoCarro(b = Trip(100.0, 10.0), geral = Trip(500.0, 50.0), tanque = Tanque(20.0, 0.32, 6.0)))
+
+    @Test fun `RF14 corrigir depois de zerar o geral nao perde o que rodou`() {
+        for (zerados in listOf(listOf(TipoTrip.GERAL), listOf(TipoTrip.GERAL, TipoTrip.A))) {
+            val m = comHistorico()
+            val antes = m.abastecerRodarZerar(abast(38.0), *zerados.toTypedArray())
+            m.corrigirAbastecimento(antes, abast(38.0).copy(precoL = 5.5), 5)
+            assertEquals("$zerados", 20.0, m.painel.b.km, 0.03)
+            assertEquals("$zerados", 58 - m.painel.b.litros, m.painel.litrosTanque!!, 0.001)
+            assertTrue(m.painel.b.litros > 1)
+            assertEquals("o geral continua zerado", 10.0, m.painel.geral.km, 0.03)
+        }
+    }
+
+    @Test fun `RF14 excluir depois de zerar o geral volta ao tanque anterior com o que rodou`() {
+        for (encheu in listOf(true, false)) {
+            val m = comHistorico()
+            val antes = m.abastecerRodarZerar(abast(30.0, encheu), TipoTrip.GERAL)
+            m.corrigirAbastecimento(antes, null, 5)
+            assertEquals("$encheu", 120.0, m.painel.b.km, 0.03)
+            assertEquals("$encheu", 20 - (m.painel.b.litros - 10), m.painel.litrosTanque!!, 0.001)
+        }
+    }
+
+    @Test fun `RF14 corrige tambem quem zerou o geral em uma versao antiga do app`() {
+        for (encheu in listOf(true, false)) {
+            val m = comHistorico()
+            val antes = m.abastecerRodarZerar(abast(30.0, encheu), TipoTrip.GERAL)
+            m.estado = m.estado.copy(rodado = m.estado.geral) // como um estado gravado sem o contador
+            m.corrigirAbastecimento(antes, null, 5)
+            assertEquals("$encheu", 120.0, m.painel.b.km, 0.03)
+        }
+    }
+
+    @Test fun `RF15 zerar o geral nao trava a conferencia do etanol`() {
+        val m = MotorConsumo(carro, EstadoCarro(geral = Trip(500.0, 50.0), tanque = Tanque(10.0, 0.32, 6.0)))
+        m.rodar(1000, 5, 32.0)
+        m.abastecer(abast(48.0, c = Combustivel.ETANOL, pct = 100.0))
+        m.zerar(TipoTrip.GERAL, 9_000)
+        m.rodar(10_000, 620, 85.0)
+        assertEquals(OrigemMistura.CARRO, m.painel.origemMistura)
+    }
+
+    /** Abastece no meio de uma viagem, termina, faz outra inteira e deixa uma terceira em aberto. Devolve o motor e o histórico. */
+    private fun MotorConsumo.semana(a: Abastecimento, zerar: TipoTrip? = null): List<ViagemSalva> {
+        val v = mutableListOf<ViagemSalva>()
+        fun rodarE(de: Long, s: Int) = (0..s).forEach { i -> processar(l(de + i * 1000L)).viagem?.let { v += ViagemSalva(v.size + 1L, it.fimMs, it.trip) } }
+        rodarE(1000, 600); abastecer(a); rodarE(20 * min, 900)
+        rodarE(120 * min, 1200); zerar?.let { zerar(it, 141 * min) }; rodarE(142 * min, 300)
+        rodarE(300 * min, 400)
+        return v
+    }
+    private fun iguais(oque: String, a: Trip, b: Trip) {
+        assertEquals("$oque sem preco", a.kmSemPreco, b.kmSemPreco, 1e-6)
+        assertEquals("$oque km", a.km, b.km, 1e-6); assertEquals("$oque litros", a.litros, b.litros, 1e-6); assertEquals("$oque custo", a.custo, b.custo, 1e-6)
+    }
+
+    @Test fun `RF14 corrigir depois da no mesmo que registrar certo desde o inicio`() {
+        val certo = Abastecimento(15 * min, 40.0, Combustivel.ETANOL, 3.99, true, 100.0)
+        val erros = mapOf(
+            "preco" to certo.copy(precoL = 39.9),
+            "combustivel" to certo.copy(combustivel = Combustivel.GASOLINA, etanolPct = 32.0),
+            "tudo" to Abastecimento(15 * min, 30.0, Combustivel.GASOLINA, 6.19, false, 32.0),
+        )
+        for ((nome, errado) in erros) for (zerado in listOf(null) + TipoTrip.entries) {
+            fun novo() = MotorConsumo(carro, EstadoCarro(b = Trip(300.0, 35.0, 200.0), geral = Trip(900.0, 100.0, 600.0), tanque = Tanque(20.0, 0.32, 6.0)))
+            val x = novo(); val esperado = x.semana(certo, zerado)
+            val z = novo(); for (i in 0..600) z.processar(l(1000 + i * 1000L)); val antes = z.estado // o que o banco guarda ao abastecer
+            val m = novo(); val gravadas = m.semana(errado, zerado)
+            val c = m.corrigirAbastecimento(antes, certo, certo.tMs, gravadas)
+            val finais = gravadas.map { g -> c.viagens.firstOrNull { it.id == g.id } ?: g }
+            val caso = "$nome, zerado=$zerado"
+            iguais("$caso A", x.painel.a, m.painel.a); iguais("$caso B", x.painel.b, m.painel.b); iguais("$caso geral", x.painel.geral, m.painel.geral)
+            iguais("$caso rodado", x.estado.rodado, m.estado.rodado)
+            assertEquals(caso, x.painel.litrosTanque!!, m.painel.litrosTanque!!, 1e-6)
+            assertEquals(caso, x.estado.medido!!.brutoL, m.estado.medido!!.brutoL, 1e-6)
+            assertEquals(caso, esperado.size, finais.size)
+            esperado.zip(finais).forEach { (e, f) -> iguais("$caso viagem ${e.id}", e.trip, f.trip) }
+        }
+    }
+
+    @Test fun `RF17 custo por km nao conta o que rodou antes do primeiro preco`() {
+        val m = MotorConsumo(carro)
+        m.rodar(1000, 1800) // 30 km sem saber o preço
+        assertNull(m.painel.geral.custoPorKm)
+        val antes = m.estado; val a = Abastecimento(2_000_000, 40.0, Combustivel.GASOLINA, 6.0, true, 32.0)
+        m.abastecer(a); m.rodar(2_001_000, 600)
+        val g = m.painel.geral
+        assertEquals(40.0, g.km, 0.05); assertEquals(m.painel.b.custoPorKm!!, g.custoPorKm!!, 0.005)
+        assertEquals(g.custo / 10, g.custoPorKm!!, 0.005)
+        // Zerar e desfazer não perde a conta, e zerar de vez recomeça limpo.
+        val era = m.zerar(TipoTrip.GERAL, 3_000_000); m.desfazerZerar(TipoTrip.GERAL, era, true)
+        assertEquals(g, m.painel.geral)
+        // Sem o abastecimento, nada tem preço.
+        m.corrigirAbastecimento(antes, null, a.tMs)
+        assertNull(m.painel.geral.custoPorKm); assertNull(m.painel.b.custoPorKm)
+        assertEquals(40.0, m.painel.geral.kmSemPreco, 0.05)
+    }
+
+    private fun ar(m: MotorConsumo) = m.painel.ar
+
+    @Test fun `RF23 temperatura do ar com minima maxima e media no tempo`() {
+        val m = MotorConsumo(carro)
+        m.processar(l(0).copy(arC = 30.0)); m.processar(l(1000).copy(arC = 30.0)); m.processar(l(4000).copy(arC = 50.0))
+        assertEquals(ArAdmissao(50.0, 30.0, 50.0, (30.0 * 1 + 50.0 * 3) / 4), ar(m))
+        m.processar(l(5000)) // sem o sensor nesta volta: mostra que não sabe, mas não esquece a viagem
+        assertEquals(ArAdmissao(null, 30.0, 50.0, 45.0), ar(m))
+    }
+
+    @Test fun `RF23 intervalo sem leitura nao pesa na media`() {
+        val m = MotorConsumo(carro)
+        m.processar(l(0).copy(arC = 30.0)); m.processar(l(1000).copy(arC = 30.0)); m.processar(l(60_000).copy(arC = 60.0))
+        assertEquals(ArAdmissao(60.0, 30.0, 60.0, 30.0), ar(m))
+    }
+
+    @Test fun `RF23 a faixa e da viagem e nao conta com o motor desligado`() {
+        val m = MotorConsumo(carro)
+        for (i in 0..20) m.processar(l(i * 1000L).copy(arC = 58.0))
+        m.processar(l(21_000, 0.0, 0.0, 0.0).copy(arC = 80.0)) // carro parado ao sol, motor desligado
+        assertEquals(58.0, ar(m).maxC!!, 0.0); assertEquals(80.0, ar(m).agoraC!!, 0.0)
+        m.atualizarPainel(semDados = true)
+        assertNull(ar(m).agoraC); assertEquals(58.0, ar(m).maxC!!, 0.0)
+        m.processar(l(40 * min).copy(arC = 29.0)) // outra viagem
+        assertEquals(29.0, ar(m).maxC!!, 0.0); assertEquals(29.0, ar(m).minC!!, 0.0)
+    }
+
+    @Test fun `RF23 abastecer corrigir e zerar nao mexem na temperatura`() {
+        val m = MotorConsumo(carro); val antes = m.estado
+        val a = abast(38.0); m.abastecer(a)
+        for (i in 0..20) m.processar(l(1000 + i * 1000L).copy(arC = 41.0))
+        val era = ar(m)
+        m.corrigirAbastecimento(antes, a.copy(precoL = 5.0), 5); assertEquals(era, ar(m))
+        TipoTrip.entries.forEach { m.zerar(it, 30_000) }; assertEquals(era, ar(m))
+    }
+
+    @Test fun `RF23 carro sem o sensor fica sem temperatura`() {
+        val m = MotorConsumo(carro); m.rodar(1000, 60); assertEquals(ArAdmissao(), ar(m))
+    }
+
+    /** Um roteiro sorteado depois do abastecimento. A mesma semente dá sempre os mesmos passos. */
+    private fun MotorConsumo.sortear(semente: Int, inicio: Long): List<ViagemSalva> {
+        val z = kotlin.random.Random(semente); val v = mutableListOf<ViagemSalva>(); var t = inicio
+        fun ler(x: Leitura) { processar(x).viagem?.let { v += ViagemSalva(v.size + 1L, it.fimMs, it.trip) } }
+        repeat(z.nextInt(1, 9)) {
+            t += 7_000
+            when (z.nextInt(8)) {
+                0, 1, 2 -> repeat(z.nextInt(10, 200)) { t += 4_000; ler(l(t, 70.0, 12.0)) }
+                3 -> repeat(z.nextInt(10, 300)) { t += 4_000; ler(l(t, 0.0, 3.0, 750.0)) } // parado com motor ligado
+                4 -> t += z.nextLong(5, 29) * min
+                5 -> t += z.nextLong(31, 600) * min
+                6 -> TipoTrip.entries[z.nextInt(3)].let { x ->
+                    val tinha = estado.temReferencia; val era = zerar(x, t); val desfaz = z.nextBoolean()
+                    if (desfaz) desfazerZerar(x, era, tinha)
+                }
+                7 -> ajustarEtanol(z.nextInt(20, 100).toDouble())
+            }
+        }
+        return v
+    }
+    private fun iguais(caso: String, x: MotorConsumo, y: MotorConsumo, vx: List<ViagemSalva>, vy: List<ViagemSalva>) {
+        // Com a mistura ajustada no meio, o total é exato e a divisão entre os trips é proporcional.
+        val exato = !x.estado.etanolManual
+        if (exato) for (t in TipoTrip.entries) iguais("$caso $t", x.painel.trip(t), y.painel.trip(t))
+        iguais("$caso rodado", x.estado.rodado, y.estado.rodado)
+        assertEquals("$caso nivel", x.painel.litrosTanque!!, y.painel.litrosTanque!!, 1e-6)
+        assertEquals("$caso mistura", x.painel.etanolPct, y.painel.etanolPct, 1e-6)
+        assertEquals("$caso preco", x.estado.tanque.precoL, y.estado.tanque.precoL, 1e-9)
+        assertEquals("$caso bruto", x.estado.medido!!.brutoL, y.estado.medido!!.brutoL, 1e-6)
+        assertEquals("$caso referencia", x.estado.temReferencia, y.estado.temReferencia)
+        assertEquals("$caso viagens", vx.size, vy.size)
+        if (exato) vx.zip(vy).forEach { (a, b) -> iguais("$caso viagem ${a.id}", a.trip, b.trip) }
+        for (v in vy.map { it.trip } + TipoTrip.entries.map { y.painel.trip(it) }) assertTrue(caso, v.litros >= 0 && v.custo >= 0)
+    }
+
+    @Test fun `RF14 em centenas de roteiros corrigir ou excluir da no mesmo que ter feito certo`() {
+        val combustiveis = Combustivel.entries
+        for (semente in 1..600) {
+            val z = kotlin.random.Random(semente * 31)
+            val quando = 9_000_000L
+            fun abastecimento() = combustiveis[z.nextInt(3)].let { Abastecimento(quando, z.nextDouble(5.0, 50.0), it, z.nextDouble(3.0, 60.0), z.nextBoolean(), if (it == Combustivel.ETANOL) 100.0 else 32.0) }
+            val certo = abastecimento().takeIf { semente % 4 != 0 } // um em cada quatro termina excluído
+            val erros = List(z.nextInt(1, 3)) { abastecimento() }
+            fun ate(): MotorConsumo = MotorConsumo(carro, EstadoCarro(a = Trip(), b = Trip(300.0, 35.0, 200.0, 1), geral = Trip(900.0, 100.0, 600.0), tanque = Tanque(20.0, 0.32, 6.0)))
+                .also { m -> for (i in 0..200) m.processar(l(quando - 900_000 + i * 4_000L)) }
+            val x = ate(); certo?.let { x.abastecer(it) }; val vx = x.sortear(semente, quando)
+            val y = ate(); val antes = y.estado; y.abastecer(erros[0]); var vy = y.sortear(semente, quando)
+            for (novo in erros.drop(1) + certo) {
+                val c = y.corrigirAbastecimento(antes, novo, quando, vy)
+                vy = vy.map { g -> c.viagens.firstOrNull { it.id == g.id } ?: g }
+            }
+            iguais("semente $semente", x, y, vx, vy)
+        }
+    }
+
+    @Test fun `RF14 parar ligado e zerar o B antes de rodar nao impede refazer os litros`() {
+        val certo = Abastecimento(700_000, 40.0, Combustivel.ETANOL, 3.99, true, 100.0)
+        for (km in 1..60) {
+            fun dirigir(a: Abastecimento): Pair<EstadoCarro, MotorConsumo> {
+                val m = MotorConsumo(carro, EstadoCarro(b = Trip(300.0, 35.0, 200.0, 1), geral = Trip(900.0, 100.0, 600.0), tanque = Tanque(20.0, 0.32, 6.0)))
+                m.rodar(1000, 300); val antes = m.estado; m.abastecer(a)
+                for (i in 0..60) m.processar(l(800_000 + i * 1000L, 0.0, 3.0, 750.0))
+                m.zerar(TipoTrip.B, 861_000); m.rodar(870_000, km * 60)
+                return antes to m
+            }
+            val x = dirigir(certo).second
+            val (antes, y) = dirigir(certo.copy(combustivel = Combustivel.GASOLINA, etanolPct = 32.0))
+            y.corrigirAbastecimento(antes, certo, certo.tMs)
+            iguais("$km km B", x.painel.b, y.painel.b)
+        }
+    }
+
+    @Test fun `RF14 contadores perdidos por uma versao antiga nao estragam os litros`() {
+        // Instalou um APK sem os contadores depois de abastecer: eles recomeçam do zero no estado atual.
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0))); m.rodar(1000, 3600)
+        val antes = m.estado; val a = Abastecimento(3_700_000, 5.0, Combustivel.GASOLINA, 59.9, true, 32.0)
+        m.abastecer(a)
+        for (perda in listOf(300, 3000)) {
+            m.rodar(4_000_000, perda)
+            val y = MotorConsumo(carro, m.estado.copy(medido = null, referenciaBrutoL = null)); y.rodar(9_000_000, perda)
+            val era = y.painel.b.litros
+            val c = y.corrigirAbastecimento(antes, a.copy(precoL = 5.99), a.tMs)
+            assertEquals(1.0, c.fatorLitros, 0.0); assertEquals(era, y.painel.b.litros, 1e-9)
+            assertNull(y.estado.referenciaBrutoL)
+        }
+    }
+
+    @Test fun `RF15 corrigir o combustivel refaz a conferencia do etanol lido`() {
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(10.0, 0.32, 6.0)))
+        m.rodar(1000, 5, 32.0); val antes = m.estado
+        m.abastecer(abast(48.0, c = Combustivel.ETANOL, pct = 100.0)) // era gasolina
+        m.rodar(10_000, 1200, 32.0)
+        assertEquals(ConfiancaEtanol.DESCARTADO, m.estado.confiancaEtanol)
+        m.corrigirAbastecimento(antes, abast(48.0), 5); m.rodar(1_300_000, 5, 32.0)
+        assertEquals(ConfiancaEtanol.A_CONFIRMAR, m.estado.confiancaEtanol)
+    }
+
+    @Test fun `RF16 corrigir o primeiro tanque cheio mantem a referencia da calibracao`() {
+        val m = MotorConsumo(carro); m.rodar(1000, 600); val antes = m.estado; val a = Abastecimento(700_000, 40.0, Combustivel.GASOLINA, 6.0, true, 32.0)
+        m.abastecer(a); m.corrigirAbastecimento(antes, a.copy(precoL = 5.0), a.tMs)
+        m.rodar(1_000_000, 2 * 3600); val meio = m.painel.b.litros
+        m.carro = m.carro.copy(calibracao = 1.3); m.rodar(10_000_000, 2 * 3600)
+        assertEquals(1.1, m.abastecer(abast(meio * 2 * 1.1)).calibracaoProposta!!, 1e-6)
+    }
+
+    @Test fun `RF14 excluir devolve o preco e a mistura de antes`() {
+        fun novo() = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0)))
+        val z = novo(); for (i in 0..600) z.processar(l(1000 + i * 1000L)); val antes = z.estado
+        val m = novo(); val v = m.semana(Abastecimento(15 * min, 5.0, Combustivel.ETANOL, 3.99, false, 100.0))
+        m.corrigirAbastecimento(antes, null, 15 * min, v)
+        assertEquals(m.painel.geral.litros * 6, m.painel.geral.custo, 1e-6)
+        assertEquals(m.painel.geral.litros * 6, m.painel.b.custo, 1e-6)
+    }
+
+    @Test fun `RF20 corrigir so o preco nao mexe nos litros`() {
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0)))
+        val a = Abastecimento(15 * min, 5.0, Combustivel.ETANOL, 3.99, false, 100.0)
+        val antes = m.estado
+        m.abastecer(a); m.rodar(20 * min, 600); val era = m.painel.b
+        m.ajustarEtanol(80.0); m.rodar(40 * min, 600) // o ajuste do motorista vale mais que a estimativa
+        val total = m.painel.b.litros
+        val c = m.corrigirAbastecimento(antes, a.copy(precoL = 4.99), a.tMs)
+        assertEquals(1.0, c.fatorLitros, 0.0)
+        assertTrue(total > era.litros); assertEquals(total, m.painel.b.litros, 1e-9); assertEquals(80.0, m.painel.etanolPct, 1e-9)
+    }
+
+    @Test fun `RF14 vazao direta ja e certa e nao depende do combustivel`() {
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(20.0, 0.32, 6.0)))
+        val a = Abastecimento(5, 38.0, Combustivel.GASOLINA, 6.0, true, 32.0); val antes = m.estado
+        m.abastecer(a)
+        for (i in 0..600) m.processar(l(1000 + i * 1000L).copy(vazaoLh = 5.0))
+        val era = m.painel.b.litros
+        m.corrigirAbastecimento(antes, a.copy(combustivel = Combustivel.ETANOL, etanolPct = 100.0), 5)
+        assertEquals(era, m.painel.b.litros, 1e-9)
+    }
+
+    @Test fun `RF16 corrigir depois de aceitar a calibracao nao calibra duas vezes`() {
+        val m = MotorConsumo(carro); m.abastecer(abast(40.0)); m.rodar(1000, 3 * 3600)
+        val medido = m.painel.b.litros; val antes = m.estado
+        val a = abast(medido * 1.1)
+        m.carro = m.carro.copy(calibracao = m.abastecer(a).calibracaoProposta!!)
+        m.rodar(4 * 60 * min, 600)
+        assertEquals(1.1, m.corrigirAbastecimento(antes, a.copy(precoL = 5.0), a.tMs).processado!!.calibracaoProposta!!, 1e-6)
+    }
+
+    @Test fun `RF16 mudar a calibracao no meio do tanque nao distorce a proposta`() {
+        val m = MotorConsumo(carro); m.abastecer(abast(40.0)); m.rodar(1000, 2 * 3600)
+        val meio = m.painel.b.litros
+        m.carro = m.carro.copy(calibracao = 1.3); m.rodar(3 * 60 * min, 2 * 3600)
+        assertEquals(1.1, m.abastecer(abast(meio * 2 * 1.1)).calibracaoProposta!!, 1e-6)
+    }
+
+    @Test fun `RF16 estado gravado por versao antiga nao propoe calibracao ao corrigir`() {
+        val antigo = EstadoCarro(b = Trip(400.0, 40.0, 240.0), geral = Trip(900.0, 90.0, 500.0), tanque = Tanque(10.0, 0.32, 6.0), temReferencia = true)
+        val m = MotorConsumo(carro, antigo)
+        assertEquals(1.1, m.abastecer(abast(44.0)).calibracaoProposta!!, 1e-9) // o abastecimento normal continua como antes
+        m.rodar(1000, 600)
+        val c = m.corrigirAbastecimento(antigo, abast(44.0, c = Combustivel.ETANOL, pct = 100.0), 5)
+        assertNull(c.processado!!.calibracaoProposta)
+        assertEquals(1.0, c.fatorLitros, 0.0)
     }
 
     @Test fun `RF15 leitura do carro vira confiavel apos trocar combustivel`() {

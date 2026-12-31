@@ -1,10 +1,9 @@
 package com.cardashboard.nucleo.contratos
 
 enum class TipoTrip(val sigla: String, val nome: String) {
-    A("A", "Viagem atual"), B("B", "Tanque atual"), GERAL("Geral", "Desde o início");
+    A("A", "Viagem"), B("B", "Tanque"), GERAL("Geral", "Total");
 
     fun proximo() = entries[(ordinal + 1) % entries.size]
-    fun anterior() = entries[(ordinal + entries.size - 1) % entries.size]
 }
 
 enum class Combustivel(val nome: String) { GASOLINA("Gasolina"), PREMIUM("Premium"), ETANOL("Etanol") }
@@ -52,18 +51,24 @@ data class Trip(
     val litros: Double = 0.0,
     val custo: Double = 0.0,
     val inicioMs: Long = 0,
+    /** Km rodados antes de o app conhecer o preço. Ficam fora do custo por km. */
+    val kmSemPreco: Double = 0.0,
 ) {
     /** km totais / litros totais, nunca a média das leituras (RF-06). */
     val mediaKmL: Double? get() = if (litros >= 0.01 && km >= 0.05) km / litros else null
-    val custoPorKm: Double? get() = if (km >= 0.1) custo / km else null
+    val custoPorKm: Double? get() = (km - kmSemPreco).let { if (it >= 0.1) custo / it else null }
 
-    operator fun plus(o: Trip) = copy(km = km + o.km, litros = litros + o.litros, custo = custo + o.custo)
+    operator fun plus(o: Trip) = copy(km = km + o.km, litros = litros + o.litros, custo = custo + o.custo, kmSemPreco = kmSemPreco + o.kmSemPreco)
     operator fun minus(o: Trip) = copy(
         km = (km - o.km).coerceAtLeast(0.0),
         litros = (litros - o.litros).coerceAtLeast(0.0),
         custo = (custo - o.custo).coerceAtLeast(0.0),
+        kmSemPreco = (kmSemPreco - o.kmSemPreco).coerceAtLeast(0.0),
     )
 }
+
+/** Temperatura do ar que entra no motor, em °C, com a faixa da viagem atual (RF-23). Só informa, sem alerta. */
+data class ArAdmissao(val agoraC: Double? = null, val minC: Double? = null, val maxC: Double? = null, val mediaC: Double? = null)
 
 data class Abastecimento(
     val tMs: Long,
@@ -90,6 +95,7 @@ data class Painel(
     val misturaDivergente: Boolean = false,
     val autonomiaKm: Double? = null,
     val litrosTanque: Double? = null,
+    val ar: ArAdmissao = ArAdmissao(),
 ) {
     fun trip(t: TipoTrip) = when (t) { TipoTrip.A -> a; TipoTrip.B -> b; TipoTrip.GERAL -> geral }
 }

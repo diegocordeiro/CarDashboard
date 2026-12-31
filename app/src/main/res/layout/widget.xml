@@ -6,11 +6,72 @@
     android:background="@drawable/widget_fundo"
     android:clipToOutline="true">
 
-    <ImageView
-        android:id="@+id/imagem"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="@string/widget_descricao"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_medidor" />
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+            android:id="@+id/abas"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginBottom="8dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/aba0"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_aba"
+                android:contentDescription="@string/vista_viagem"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_viagem" />
+
+            <ImageView
+                android:id="@+id/aba1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_aba"
+                android:contentDescription="@string/vista_tanque"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_tanque" />
+
+            <ImageView
+                android:id="@+id/aba2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_aba"
+                android:contentDescription="@string/vista_total"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_total" />
+
+            <ImageView
+                android:id="@+id/aba3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_aba"
+                android:contentDescription="@string/vista_ar"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_ar" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/imagem"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/widget_descricao"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_medidor" />
+    </LinearLayout>
 </FrameLayout>

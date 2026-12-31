@@ -6,36 +6,75 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
+import android.content.res.ColorStateList
+import android.os.Bundle
+import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 import com.cardashboard.app.Central
 import com.cardashboard.app.R
+import com.cardashboard.app.dados.Vista
+import com.cardashboard.app.painel.Conteudo
 import com.cardashboard.app.painel.Desenho
+import com.cardashboard.app.painel.NOITE
 
-/** Widget comum do Android. O Android Auto deve aceitá-lo quando o recurso de widgets for liberado (RF-13). */
+/** Widget comum do Android, que o Android Auto também deve mostrar ao lado do mapa (RF-13). Sempre escuro: claro, ofuscaria à noite no carro. */
 class ConsumoWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, gerente: AppWidgetManager, ids: IntArray) = atualizar(ctx)
+    override fun onAppWidgetOptionsChanged(ctx: Context, gerente: AppWidgetManager, id: Int, opcoes: Bundle) = atualizar(ctx)
 
     override fun onReceive(ctx: Context, intent: Intent) {
         super.onReceive(ctx, intent)
-        if (intent.action == TROCAR) { Central.config.tripCartao = Central.config.tripCartao.proximo(); atualizar(ctx) }
+        if (intent.action != MOSTRAR) return
+        Central.config.vista = Vista.entries.getOrNull(intent.getIntExtra(VISTA, -1)) ?: Central.config.vista.proxima()
+        atualizar(ctx)
     }
 
     companion object {
-        private const val TROCAR = "com.cardashboard.app.TROCAR_TRIP"
+        private const val MOSTRAR = "com.cardashboard.app.MOSTRAR_VISTA"
+        private const val VISTA = "vista"
+        private val ABAS = intArrayOf(R.id.aba0, R.id.aba1, R.id.aba2, R.id.aba3)
 
         fun atualizar(ctx: Context) {
             val gerente = AppWidgetManager.getInstance(ctx)
-            val ids = gerente.getAppWidgetIds(ComponentName(ctx, ConsumoWidget::class.java))
-            if (ids.isEmpty()) return
-            val claro = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
-            val tipo = Central.config.tripCartao
-            val v = RemoteViews(ctx.packageName, R.layout.widget)
-            v.setImageViewBitmap(R.id.imagem, Desenho.painel(ctx, Central.painel, tipo, claro))
-            val m = Central.painel.trip(tipo).mediaKmL
-            v.setContentDescription(R.id.imagem, "Consumo, ${tipo.nome}, média ${com.cardashboard.app.painel.Formato.n(m)} km por litro. Toque para trocar.")
-            v.setOnClickPendingIntent(R.id.imagem, PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ConsumoWidget::class.java).setAction(TROCAR), PendingIntent.FLAG_IMMUTABLE))
-            gerente.updateAppWidget(ids, v)
+            gerente.getAppWidgetIds(ComponentName(ctx, ConsumoWidget::class.java)).forEach { id ->
+                val t = tamanhos(gerente.getAppWidgetOptions(id))
+                gerente.updateAppWidget(id, if (t.size == 1) montar(ctx, t[0]) else RemoteViews(t.associateWith { montar(ctx, it) }))
+            }
         }
+
+        /** Tamanhos em dp em que o widget pode aparecer: em dobráveis, um para cada tela e posição. */
+        private fun tamanhos(o: Bundle): List<SizeF> =
+            o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.filter { it.width > 0 && it.height > 0 }?.distinct()?.take(8)?.ifEmpty { null }
+                ?: listOf(SizeF(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat(), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat()).takeIf { it.width > 0 && it.height > 0 } ?: SizeF(160f, 160f))
+
+        private fun montar(ctx: Context, t: SizeF): RemoteViews {
+            val vista = Central.config.vista
+            val r = Conteudo(Central.painel, Central.carro.tanqueL, Central.conexao.semDados).resumo(vista)
+            // Os quatro botões só entram quando cada um tem pelo menos 48 dp e sobra altura para os números. Sem eles, tocar passa para a próxima vista.
+            val abas = t.width - 2 * MARGEM >= 4 * 48 && t.height >= 220
+            val largura = t.width - 2 * MARGEM; val altura = t.height - 2 * MARGEM - if (abas) 56 else 0
+            val v = RemoteViews(ctx.packageName, R.layout.widget)
+            v.setViewVisibility(R.id.abas, if (abas) View.VISIBLE else View.GONE)
+            if (abas) Vista.entries.forEachIndexed { i, x -> aba(ctx, v, ABAS[i], x, x == vista) }
+            val px = (largura * ctx.resources.displayMetrics.density).coerceIn(240f, 560f)
+            v.setImageViewBitmap(R.id.imagem, Desenho.resumo(ctx, r, px.toInt(), (px * (altura / largura).coerceIn(0.4f, 2f)).toInt()))
+            v.setContentDescription(R.id.imagem, "${vista.nome}: ${r.numero} ${r.unidade}, " + r.valores.joinToString { "${it.second} ${it.first}" } + if (abas) "" else ". Toque para trocar.")
+            v.setOnClickPendingIntent(R.id.imagem, mostrar(ctx, null))
+            return v
+        }
+
+        private fun aba(ctx: Context, v: RemoteViews, id: Int, x: Vista, ativa: Boolean) {
+            v.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(if (ativa) NOITE.texto else 0))
+            v.setColorStateList(id, "setImageTintList", ColorStateList.valueOf(if (ativa) NOITE.fundo else NOITE.suave))
+            v.setOnClickPendingIntent(id, mostrar(ctx, x))
+        }
+
+        private fun mostrar(ctx: Context, x: Vista?) = PendingIntent.getBroadcast(
+            ctx, x?.ordinal ?: Vista.entries.size, Intent(ctx, ConsumoWidget::class.java).setAction(MOSTRAR).putExtra(VISTA, x?.ordinal ?: -1),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        private const val MARGEM = 12
     }
 }

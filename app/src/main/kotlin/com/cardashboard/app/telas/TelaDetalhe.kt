@@ -116,7 +116,7 @@ class TelaTanque(t: MainActivity, private val fimMs: Long?) : Tela(t) {
 
 private fun distancia(c: Comparacao) = "${kotlin.math.abs(c.diferencaPct)}% ${if (c.diferencaPct > 0) "acima" else "abaixo"}"
 
-private fun duracao(ms: Long): String {
+fun duracao(ms: Long): String {
     val m = ms / 60_000
     return when { m < 60 -> "$m min"; m < 24 * 60 -> "${m / 60} h ${m % 60} min"; m < 48 * 60 -> "1 dia"; else -> "${m / 1440} dias" }
 }

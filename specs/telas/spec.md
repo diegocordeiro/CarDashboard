@@ -49,3 +49,17 @@ Sem a capacidade cadastrada, não há comparação.
 - Todos os abastecimentos do tanque, com o percentual de etanol gravado no dia (RF-20). Só o último pode ser corrigido ou excluído.
 
 Um abastecimento pertence ao primeiro tanque que terminou depois dele. Assim nenhum some, mesmo que o trip B seja zerado à mão.
+
+## Corrigir ou excluir um abastecimento
+
+O que rodou depois do abastecimento é refeito com os dados certos: trips A, B e geral, nível do tanque, viagens já gravadas e leituras do gráfico. O resultado é o mesmo de ter registrado certo desde o início.
+
+- **Preço:** muda só o custo.
+- **Combustível ou litros:** mudam a mistura e, com ela, os litros calculados a partir do ar. Vazão direta e etanol lido do carro não mudam.
+- **Viagem que já estava em andamento no posto:** só muda a parte rodada depois dele.
+- **Excluir:** volta ao preço e à mistura de antes.
+- **O que o motorista fez depois continua valendo:** trip zerado segue zerado, e a mistura ajustada em Ajustes não volta para a estimativa. Se esse ajuste foi no meio do caminho e o combustível é corrigido depois, o total fica exato e a divisão entre as viagens é proporcional.
+
+Abastecimentos registrados antes desta versão não têm os contadores de ar. Neles, a correção refaz o custo, mas não os litros.
+
+A proposta de calibração (RF-16) compara a bomba com os litros **antes** da calibração, para não calibrar duas vezes.

@@ -65,7 +65,7 @@ object Central {
         config = Config(ctx.applicationContext)
         if (banco.carros().isEmpty()) config.carroAtivo = banco.salvarCarro(Carro(nome = "ix35", cilindradaL = 2.0))
         val carros = banco.carros()
-        abrir(carros.firstOrNull { it.id == config.carroAtivo } ?: carros.first())
+        abrir(carros.firstOrNull { it.id == config.carroAtivo } ?: carros.firstOrNull { it.nome != CARRO_SIMULADO } ?: carros.first())
     }
 
     fun ouvir(f: () -> Unit) { ouvintes += f }
@@ -101,7 +101,8 @@ object Central {
     }
 
     fun excluirCarro(id: Long): Boolean = synchronized(trava) {
-        val outro = banco.carros().firstOrNull { it.id != id } ?: return false
+        // Nunca o carro da simulação: ele receberia dados reais.
+        val outro = banco.carros().firstOrNull { it.id != id && it.nome != CARRO_SIMULADO } ?: return false
         if (id == motor.carro.id) abrir(outro)
         banco.excluirCarro(id); avisarMudanca()
         true
@@ -127,10 +128,15 @@ object Central {
 
     // Dados do carro
 
-    fun processar(l: Leitura) = synchronized(trava) {
+    /** [simulada] evita que uma leitura falsa atrasada entre no carro real ao desligar a simulação, e o contrário. */
+    fun processar(l: Leitura, simulada: Boolean) = synchronized(trava) {
+        if (simulada != simulando) return
         val r = motor.processar(l)
         val id = motor.carro.id
-        r.viagem?.let { banco.salvarViagem(id, "A", it.trip, it.fimMs) }
+        r.viagem?.let {
+            banco.salvarViagem(id, "A", it.trip, it.fimMs)
+            amostraMs = l.tMs; amostraBase = motor.estado.geral // o fim da viagem anterior não entra no gráfico desta
+        }
         if (l.tMs - amostraMs >= 15_000) {
             val d = motor.estado.geral - amostraBase
             if (d.litros > 0 || d.km > 0) banco.salvarAmostra(id, l.tMs, d)
@@ -158,21 +164,31 @@ object Central {
     fun abastecer(a: Abastecimento): AbastecimentoProcessado = synchronized(trava) {
         val antes = motor.estado
         val r = motor.abastecer(a)
-        banco.salvarAbastecimento(motor.carro.id, a, antes)
-        guardarTanque(r, a)
-        gravar(); avisarMudanca()
+        banco.deUmaVez {
+            banco.salvarAbastecimento(motor.carro.id, a, antes)
+            guardarTanque(r, a)
+            gravar()
+        }
+        avisarMudanca()
         r
     }
 
-    /** Corrige ou exclui (novo nulo) o último abastecimento (RF-14). */
+    /** Corrige ou exclui (novo nulo) o último abastecimento e refaz os litros e o custo do que rodou depois dele (RF-14). */
     fun corrigirAbastecimento(s: AbastecimentoSalvo, novo: Abastecimento?): AbastecimentoProcessado? = synchronized(trava) {
         val antes = s.antes ?: return null
-        val r = motor.corrigirAbastecimento(antes, novo)
-        banco.excluirTanque(motor.carro.id, s.dados.tMs)
-        if (novo == null) banco.excluirAbastecimento(s.id)
-        else { banco.atualizarAbastecimento(s.id, novo); r?.let { guardarTanque(it, novo) } }
-        gravar(); avisarMudanca()
-        r
+        val id = motor.carro.id
+        val c = motor.corrigirAbastecimento(antes, novo, s.dados.tMs, banco.viagensDepois(id, s.dados.tMs))
+        amostraBase = motor.estado.geral
+        banco.deUmaVez {
+            c.viagens.forEach(banco::atualizarViagem)
+            if (c.fatorLitros != 1.0) banco.corrigirAmostras(id, s.dados.tMs, c.fatorLitros)
+            banco.excluirTanque(id, s.dados.tMs)
+            if (novo == null) banco.excluirAbastecimento(s.id)
+            else { banco.atualizarAbastecimento(s.id, novo); c.processado?.let { guardarTanque(it, novo) } }
+            gravar()
+        }
+        avisarMudanca()
+        c.processado
     }
 
     private fun guardarTanque(r: AbastecimentoProcessado, a: Abastecimento) {
