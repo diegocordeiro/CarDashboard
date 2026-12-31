@@ -64,7 +64,20 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 2) {
     }
 
     fun estado(carro: Long): EstadoCarro? =
-        consultar("SELECT estado FROM carro WHERE id=?", carro) { it.getString(0) }.firstOrNull()?.let(EstadoJson::ler)
+        consultar("SELECT estado FROM carro WHERE id=?", carro) { it.getString(0) }.firstOrNull()?.let { s ->
+            val e = EstadoJson.ler(s)
+            if (EstadoJson.separaSemPreco(s)) e else e.copy(geral = e.geral.copy(kmSemPreco = kmSemPreco(carro, e.geral)))
+        }
+
+    /** Km do histórico anteriores ao primeiro abastecimento, para o custo por km do total. Se o total foi zerado depois dele, não há nenhum. */
+    private fun kmSemPreco(carro: Long, geral: Trip): Double {
+        val primeiro = consultar("SELECT MIN(t) FROM abastecimento WHERE carro=?", carro) { if (it.isNull(0)) null else it.getLong(0) }.firstOrNull() ?: return geral.km
+        if (geral.inicioMs >= primeiro) return 0.0
+        // O tanque aberto na instalação e fechado nesse abastecimento mede exatamente isso. Sem ele, valem as viagens encerradas antes.
+        val km = consultar("SELECT km FROM viagem WHERE carro=? AND tipo='B' AND inicio=0 AND fim=?", carro, primeiro) { it.getDouble(0) }.firstOrNull()
+            ?: consultar("SELECT TOTAL(km) FROM viagem WHERE carro=? AND tipo='A' AND fim<=?", carro, primeiro) { it.getDouble(0) }.first()
+        return minOf(km, geral.km)
+    }
 
     fun salvarEstado(carro: Long, e: EstadoCarro) {
         writableDatabase.update("carro", ContentValues().apply { put("estado", EstadoJson.escrever(e)) }, "id=?", arrayOf(carro.toString()))

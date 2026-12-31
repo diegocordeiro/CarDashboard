@@ -31,12 +31,14 @@ O Android Auto escurece a imagem, corta as laterais e escreve na metade de baixo
 
 - Nome, número e unidade ficam dentro do bloco. O texto embaixo, do Android Auto, dá o contexto: "acima da média", "31 de 58 L".
 - "Acima" e "abaixo da média" usam a mesma margem de 5% das viagens (RF-19).
+- Sem autonomia, o bloco diz o que falta: a capacidade do tanque ou um tanque cheio.
+- O R$ por km divide o custo pelos km rodados desde que o app conhece o preço.
 - Um bloco só é redesenhado quando algum texto muda, no máximo a cada 5 s.
 
 ## Widget (RF-13)
 
 - Um número grande, um medidor e até três valores da vista atual.
-- Quatro botões trocam de vista quando cada um tem pelo menos 48 dp. Em tamanho menor, tocar passa para a próxima vista.
+- Quatro botões trocam de vista quando cada um tem pelo menos 48 dp e o widget tem ao menos 170 dp de altura. Em tamanho menor, tocar passa para a próxima vista.
 - Sempre escuro, porque o tema claro do celular ofuscaria à noite no carro.
 
 ## Temperatura do ar (RF-23)

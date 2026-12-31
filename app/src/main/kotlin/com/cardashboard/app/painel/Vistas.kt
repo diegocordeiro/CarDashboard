@@ -38,6 +38,8 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
     private val tanque: Medidor? get() { val tem = p.litrosTanque ?: return null; val cap = capacidadeL ?: return null; return Medidor(escala(tem.roundToInt().toDouble(), cap), Papel.RESTA) }
     private val nivelL: String? get() { val tem = p.litrosTanque ?: return null; val cap = capacidadeL ?: return null; return "${Formato.n(tem, 0)} de ${Formato.n(cap, 0)} L" }
     private val ar get() = p.ar.agoraC?.let { Medidor(escala(it.roundToInt().toDouble(), AR_MAXIMO), Papel.AR) }
+    /** O que falta para haver autonomia: a capacidade, um tanque cheio ou alguns km. */
+    private val faltaTanque get() = if (capacidadeL == null) "falta a capacidade" else if (p.litrosTanque == null) "falta tanque cheio" else null
     private fun graus(v: Double?) = v?.roundToInt()?.toString() ?: "–"
 
     /** Mesma margem de 5% da avaliação das viagens (RF-19). */
@@ -55,7 +57,7 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
             if (resta != null) Bloco("resta", resta, "km", "gastou ${Formato.curto(p.a.litros)} L", Papel.RESTA) else Bloco("gastou", Formato.curto(p.a.litros), "litros", "na viagem"),
         )
         Vista.TANQUE -> listOf(
-            Bloco("resta", resta ?: "–", "km", nivelL ?: "falta tanque cheio", Papel.RESTA, tanque),
+            Bloco("resta", resta ?: "–", "km", faltaTanque ?: nivelL!!, Papel.RESTA, tanque),
             Bloco("média", Formato.n(p.b.mediaKmL), "km/L", "do tanque", Papel.MEDIA),
             Bloco("rodou", Formato.curto(p.b.km), "km", "neste tanque"),
             Bloco("gastou", Formato.curto(p.b.litros), "litros", "neste tanque"),
@@ -80,7 +82,7 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
             listOf(Triple(Formato.n(p.a.mediaKmL), "média", Papel.MEDIA), Triple(Formato.curto(p.a.km), "km", Papel.NORMAL), if (resta != null) Triple(resta, "autonomia", Papel.RESTA) else Triple(Formato.curto(p.a.litros), "litros", Papel.NORMAL)),
         )
         Vista.TANQUE -> Resumo(
-            resta ?: "–", if (resta != null) "km restantes" else "Falta um tanque cheio", Papel.RESTA, tanque ?: Medidor(0f, Papel.RESTA),
+            resta ?: "–", if (resta != null) "km restantes" else when (faltaTanque) { null -> "autonomia após alguns km"; "falta a capacidade" -> "Informe a capacidade em Ajustes"; else -> "Registre um tanque cheio" }, Papel.RESTA, tanque ?: Medidor(0f, Papel.RESTA),
             listOfNotNull(Triple(Formato.n(p.b.mediaKmL), "média", Papel.MEDIA), Triple(Formato.curto(p.b.km), "km", Papel.NORMAL),
                 if (nivelL != null) Triple("${Formato.n(p.litrosTanque, 0)} L", "de ${Formato.n(capacidadeL, 0)} L", Papel.NORMAL) else Triple(Formato.curto(p.b.litros), "litros", Papel.NORMAL)),
         )

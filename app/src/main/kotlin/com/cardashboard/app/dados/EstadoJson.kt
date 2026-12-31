@@ -42,6 +42,9 @@ object EstadoJson {
     }
 
     private fun JSONObject.numero(k: String) = if (has(k)) getDouble(k) else null
-    private fun trip(t: Trip) = JSONObject().put("km", t.km).put("litros", t.litros).put("custo", t.custo).put("inicio", t.inicioMs)
-    private fun trip(j: JSONObject) = Trip(j.getDouble("km"), j.getDouble("litros"), j.getDouble("custo"), j.getLong("inicio"))
+    private fun trip(t: Trip) = JSONObject().put("km", t.km).put("litros", t.litros).put("custo", t.custo).put("inicio", t.inicioMs).put("semPreco", t.kmSemPreco)
+    private fun trip(j: JSONObject) = Trip(j.getDouble("km"), j.getDouble("litros"), j.getDouble("custo"), j.getLong("inicio"), j.optDouble("semPreco", 0.0))
+
+    /** Falso nos estados gravados antes de o app separar os km sem preço. */
+    fun separaSemPreco(s: String) = JSONObject(s).getJSONObject("geral").has("semPreco")
 }

@@ -136,7 +136,8 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
         val km = (v0 + v1) / 2 * horas * carro.fatorDistancia
         val litros = (vz0 + vazao) / 2 * horas
         janela.somar(l.tMs, km, litros)
-        val d = Trip(km, litros, litros * estado.tanque.precoL)
+        val preco = estado.tanque.precoL
+        val d = Trip(km, litros, litros * preco, kmSemPreco = if (preco > 0) 0.0 else km)
         val m = estado.medido ?: Medido()
         estado = estado.copy(
             a = estado.a + d, b = estado.b + d, geral = estado.geral + d, rodado = estado.rodado + d, tanque = estado.tanque.consumir(litros),
@@ -194,17 +195,21 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
         val f = medidas?.fator(depois.litros, certo.tanque.etanolFracao) ?: 1.0
         val preco = certo.tanque.precoL
         val errado = agora.tanque.precoL
-        /** [parteL] são os litros do trip gastos depois do abastecimento. */
-        fun refazer(t: Trip, parteL: Double) = parteL.coerceIn(0.0, t.litros).let { p ->
-            t.copy(litros = t.litros + p * (f - 1), custo = (t.custo + p * (f * preco - errado)).coerceAtLeast(0.0))
+        /** [parte] é o que o trip rodou e gastou depois do abastecimento. */
+        fun refazer(t: Trip, parte: Trip) = minOf(parte.litros, t.litros).let { p ->
+            t.copy(
+                litros = t.litros + p * (f - 1), custo = (t.custo + p * (f * preco - errado)).coerceAtLeast(0.0),
+                // Excluir o primeiro abastecimento deixa o trecho sem preço de novo.
+                kmSemPreco = if (preco > 0 || errado <= 0) t.kmSemPreco else t.kmSemPreco + minOf(parte.km, t.km),
+            )
         }
         /** Uma viagem que já estava em andamento só muda na parte rodada depois do abastecimento. */
-        fun refazerViagem(t: Trip) = refazer(t, if (t.inicioMs == antes.a.inicioMs) t.litros - antes.a.litros else t.litros)
+        fun refazerViagem(t: Trip) = refazer(t, if (t.inicioMs == antes.a.inicioMs) t - antes.a else t)
 
         val zerouB = agora.b.inicioMs != antes.b.inicioMs && agora.b.inicioMs != tMs
         estado = certo.copy(
-            a = refazerViagem(agora.a), geral = refazer(agora.geral, depois.litros), rodado = refazer(agora.rodado, depois.litros),
-            b = if (zerouB) refazer(agora.b, agora.b.litros) else certo.b + Trip(depois.km, depois.litros * f, depois.litros * f * preco),
+            a = refazerViagem(agora.a), geral = refazer(agora.geral, depois), rodado = refazer(agora.rodado, depois),
+            b = if (zerouB) refazer(agora.b, agora.b) else certo.b + Trip(depois.km, depois.litros * f, depois.litros * f * preco, kmSemPreco = if (preco > 0) 0.0 else depois.km),
             temReferencia = certo.temReferencia && !zerouB,
             tanque = certo.tanque.consumir(depois.litros * f).let { if (agora.etanolManual) it.copy(etanolFracao = agora.tanque.etanolFracao) else it },
             etanolManual = agora.etanolManual || certo.etanolManual,
