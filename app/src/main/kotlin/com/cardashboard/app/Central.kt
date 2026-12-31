@@ -85,7 +85,10 @@ object Central {
         config = Config(ctx)
         banco = novoBanco(ctx)
         // Um banco com defeito sai de uso, mas fica guardado. O app abre vazio, para o motorista poder restaurar o backup.
-        try { if (!config.bancoEstragado || banco.integro()) return preparar() } catch (e: SQLiteDatabaseCorruptException) { estragou("${e.message}") }
+        try {
+            // Lê um pouco de cada tabela, para um defeito aparecer logo aqui e não no meio de uma tela.
+            if (!config.bancoEstragado || banco.integro()) { preparar(); banco.vazio(); return }
+        } catch (e: SQLiteDatabaseCorruptException) { estragou("${e.message}") }
         banco.close()
         Banco.separar(Banco.arquivo(ctx))
         banco = novoBanco(ctx)
