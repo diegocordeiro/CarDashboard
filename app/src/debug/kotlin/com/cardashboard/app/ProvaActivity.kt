@@ -32,7 +32,7 @@ open class ProvaActivity : Activity() {
     private fun log(s: String) { Log.i("PROVA", s) }
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); else -> cartao() }
+        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); else -> cartao() }
     }
     private fun linha(l: LinearLayout, a: Int, vararg b: Pair<Bitmap, String>) {
         val x = LinearLayout(this).apply { setPadding(8, 4, 8, 4) }
@@ -53,6 +53,14 @@ open class ProvaActivity : Activity() {
         setContentView(l)
     }
     private fun alimentar() { val t = System.currentTimeMillis(); for (i in 0..8) Central.processar(Leitura(t - 8000 + i * 1000L, 70.0, 2000.0, mafGs = 12.0, lambda = 1.0, arC = 38.0 + i, cargaPct = 40.0, estadoInjecao = 2), false) }
+    private fun banco() {
+        val b = com.cardashboard.app.dados.Banco(applicationContext); val agora = System.currentTimeMillis()
+        b.salvarViagem(1, "B", Trip(100.0, 10.0, 50.0, agora - 9, kmSemPreco = 40.0), agora); val v = b.viagens(1, "B", 1)[0]
+        b.atualizarViagem(v.copy(trip = v.trip.copy(custo = 60.0, kmSemPreco = 25.0))); val w = b.viagens(1, "B", 1)[0]
+        log("B gravado ${v.trip.custoPorKm} esperado ${50.0 / 60} atualizado ${w.trip.custoPorKm} esperado ${60.0 / 75}"); b.excluirTanque(1, agora)
+        log("B antigos " + b.viagens(1, "B").joinToString { "${it.trip.km}/${it.trip.kmSemPreco}/${it.trip.custoPorKm}" } + " total semPreco=${b.estado(1)?.geral?.kmSemPreco}")
+        b.close(); setContentView(TextView(this).apply { text = "banco" })
+    }
     private lateinit var host: AppWidgetHost // em campo: o sistema só guarda uma referência fraca
     private fun widget() {
         alimentar()
