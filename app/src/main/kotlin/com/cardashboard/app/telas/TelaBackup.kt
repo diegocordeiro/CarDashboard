@@ -16,7 +16,6 @@ import com.cardashboard.nucleo.backup.BackupInvalido
 import com.cardashboard.nucleo.backup.Frequencia
 import com.cardashboard.nucleo.backup.ResumoBackup
 import com.cardashboard.nucleo.manutencao.Textos
-import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -69,7 +68,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
             cheio(texto(cfg.backupMs?.let { "Último backup: ${quando(it)}" + if (cfg.backupBytes > 0) " · ${tamanho(cfg.backupBytes)}" else "" } ?: "Nenhum backup ainda", 17f, Tema.CLARO))
             if (espera != null) cheio(andamento(espera)) else if (erro != null) cheio(texto(erro, 17f, Tema.CORAL, true))
             if (Backup.noCelular) cheio(texto("Este lugar se perde junto com o celular. Prefira o Google Drive.", 17f, Tema.laranja, true))
-            cheio(botao("Fazer backup agora", erro == null) { Rotina.naFila { Backup.fazer(tela.applicationContext, sempre = true) } }.apply { liberar(espera == null) })
+            cheio(botao("Fazer backup agora", erro == null && !Backup.noCelular) { Rotina.naFila { Backup.fazer(tela.applicationContext, sempre = true) } }.apply { liberar(espera == null) })
             if (erro != null || Backup.noCelular) cheio(botao("Escolher o Google Drive", true) { escolher() }.apply { liberar(espera == null) })
         })
         l.cheio(cartao(4) {
@@ -151,7 +150,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
                 ocupado = null
                 if (tela.isDestroyed) return@runOnUiThread
                 atualizar()
-                r.onSuccess(depois).onFailure { e -> tela.avisar("Não deu certo", if (e is BackupInvalido || e is IOException) e.message ?: FALHA else FALHA) }
+                r.onSuccess(depois).onFailure { e -> tela.avisar("Não deu certo", (e as? BackupInvalido)?.message ?: FALHA) }
             }
         }
     }

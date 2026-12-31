@@ -46,7 +46,7 @@ class TelaPecaEmUso(t: MainActivity, private val carro: Carro, private val nome:
         }
     }
 
-    override fun rodape(): View? = uso?.let { tela.botao("Registrar troca", true) { tela.abrirServico(rascunhoNovo(carro, it.peca)) } }
+    override fun rodape(): View? = uso?.let { tela.botao("Registrar troca", true) { tela.registrarServico(carro, it.peca) } }
 
     private fun duracoes(t: List<Troca>) = tela.run {
         cartao(14) {
@@ -97,9 +97,10 @@ class Acompanhar(t: MainActivity, ligado: Boolean, km: String, meses: String, pr
     private var textoKm = km; private var textoMeses = meses
     private val limites = Intervalo(t, "Trocar a cada", "", km, meses) { a, b -> textoKm = a; textoMeses = b; mudou(this.ligado, a, b) }
     private val dentro = t.coluna(10) { cheio(limites.view); cheio(context.texto("O app avisa 1.000 km ou 30 dias antes. Sem limite, só mostra quanto a peça já rodou.", 16f, Tema.suave)) }
-    private val chave = t.chave("Acompanhar o desgaste", ligado) { v -> this.ligado = v; dentro.visibility = if (v) View.VISIBLE else View.GONE; mudou(v, textoKm, textoMeses) }
-    val view: View = t.cartao(10) { setPadding(context.dp(16), context.dp(8), context.dp(16), context.dp(16)); cheio(chave); cheio(dentro) }.also { dentro.visibility = if (ligado) View.VISIBLE else View.GONE }
+    private val chave = t.chave("Acompanhar o desgaste", ligado) { v -> this.ligado = v; mostrar(view); mudou(v, textoKm, textoMeses) }
+    val view: View = t.cartao(10) { cheio(chave); cheio(dentro) }.also { mostrar(it) }
 
+    private fun mostrar(v: View) { dentro.visibility = if (ligado) View.VISIBLE else View.GONE; v.setPadding(v.context.dp(16), v.context.dp(8), v.context.dp(16), v.context.dp(if (ligado) 16 else 8)) }
     fun por(p: Peca) { (chave as CompoundButton).isChecked = p.acompanhar; limites.por(p.limiteKm, p.limiteMeses) }
     fun conferir() = !ligado || limites.conferir(exige = false)
     fun em(p: Peca) = p.copy(acompanhar = ligado, limiteKm = limites.km.takeIf { ligado }, limiteMeses = limites.meses.takeIf { ligado })

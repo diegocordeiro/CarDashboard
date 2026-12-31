@@ -37,6 +37,9 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         coluna(10) {
             cheio(linha(12) { peso(nome); addView(conexao) })
             cheio(aviso)
+            if (Central.banco.vazio() && !Backup.ligado && !Central.simulando) cheio(linha(12) {
+                peso(texto("Já usava o app em outro celular?", 16f, Tema.CLARO)); addView(link("Restaurar backup") { abrir { TelaBackup(tela) } })
+            })
             cheio(coluna(8) { addView(linha(10) { addView(valor); addView(unidade) }); cheio(barra, dp(40)) })
             cheio(viagem.montar())
             cheio(tanque.montar(nivel.view, mistura))
@@ -44,9 +47,6 @@ class TelaAgora(t: MainActivity) : Tela(t) {
             cheio(ar.montar(altura = dp(16), meio = arrayOf(calor)))
             cheio(botao("Registrar abastecimento", true) { abrir { TelaAbastecer(tela, null) } })
             cheio(conectar)
-            if (Central.banco.vazio() && !Backup.ligado && !Central.simulando) cheio(linha(12) {
-                peso(texto("Já usava o app em outro celular?", 16f, Tema.CLARO)); addView(link("Restaurar backup") { abrir { TelaBackup(tela) } })
-            })
         }
     }
 

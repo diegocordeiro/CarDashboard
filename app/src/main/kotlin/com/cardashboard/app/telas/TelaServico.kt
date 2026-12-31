@@ -22,17 +22,23 @@ import java.time.LocalDate
 /** "52,90", e nada quando não há valor: o campo vazio é mais fácil de preencher que um zero. */
 private fun digitado(v: Double) = if (v > 0) Formato.n(v, 2).replace(".", "") else ""
 
-/** Um serviço de hoje, já com o hodômetro calculado. [peca] é a que vai ser trocada, com os dados da última vez. */
-fun rascunhoNovo(carro: Carro, peca: Peca? = null): Rascunho {
+/** Um serviço de hoje, já com o hodômetro calculado. Começa como revisão se ela estiver na hora e [revisao] permitir. */
+fun rascunhoNovo(carro: Carro, revisao: Boolean): Rascunho {
     val o = Oficina(carro)
-    val revisao = peca == null && o.revisao?.let { it.etapa != Etapa.EM_DIA } == true
-    return Rascunho(carro.id, 0, revisao, o.hoje, o.hodometroKm?.let(Textos::numero) ?: "", "", emptyList()).also { r -> if (peca != null) r.pecas += peca.copy(nota = null) }
+    return Rascunho(carro.id, 0, revisao && o.revisao?.let { it.etapa != Etapa.EM_DIA } == true, o.hoje, o.hodometroKm?.let(Textos::numero) ?: "", "", emptyList())
 }
 
 fun rascunhoDe(carro: Carro, s: Servico): Rascunho = Rascunho.ler(Central.config.rascunhoServico)?.takeIf { it.id == s.id && it.carro == carro.id }
     ?: Rascunho(carro.id, s.id, s.revisao, s.dia, Textos.numero(s.hodometroKm), digitado(s.maoDeObra), s.pecas).apply {
         s.pecas.map { it.nota }.distinct().singleOrNull()?.let { if (s.pecas.size > 1) notaComum = it }
     }
+
+/** Troca o rascunho guardado. Fechar um serviço sem mexer nele não apaga o que ficou pela metade em outro. */
+internal fun guardarRascunho(r: Rascunho, mudou: Boolean) {
+    val c = Central.config
+    if (mudou) c.rascunhoServico = r.texto()
+    else if (Rascunho.ler(c.rascunhoServico)?.let { it.id == r.id && it.carro == r.carro } != false) c.rascunhoServico = null
+}
 
 /** Registrar ou corrigir um serviço (RF-24). */
 class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
@@ -55,7 +61,7 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
             cheio(cabecalho(if (r.id == 0L) "Registrar serviço" else "Corrigir serviço", "Cancelar"))
             if (r.retomado) cheio(linha(12) {
                 peso(texto("Continuando de onde você parou.", 16f, Tema.CLARO))
-                addView(link("Começar de novo") { Central.config.rascunhoServico = null; voltar(); if (r.id == 0L) registrarServico(carro) else o.servicos.firstOrNull { it.id == r.id }?.let { abrirServico(rascunhoDe(carro, it)) } })
+                addView(link("Começar de novo") { guardarRascunho(r, false); voltar(); if (r.id == 0L) registrarServico(carro) else o.servicos.firstOrNull { it.id == r.id }?.let { abrirServico(rascunhoDe(carro, it)) } })
             })
             cheio(coluna(8) { cheio(tipo); cheio(efeito) })
             cheio(coluna(8) { cheio(linha(12) { peso(dia.view); peso(km.view) }); cheio(dica) })
@@ -74,11 +80,11 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
 
     override fun rodape(): View = tela.botao(if (r.id == 0L) "Salvar serviço" else "Salvar correção", true) { salvar() }
 
-    override fun guardar() { Central.config.rascunhoServico = if (r.mudou) r.texto() else null }
+    override fun guardar() = guardarRascunho(r, r.mudou)
 
     override fun podeSair(): Boolean {
-        if (!r.mudou) { Central.config.rascunhoServico = null; return true }
-        tela.avisar(if (r.id == 0L) "Descartar este serviço?" else "Descartar as mudanças?", "O que você preencheu será perdido.", "Descartar", "Continuar") { Central.config.rascunhoServico = null; tela.voltar() }
+        if (!r.mudou) { guardarRascunho(r, false); return true }
+        tela.avisar(if (r.id == 0L) "Descartar este serviço?" else "Descartar as mudanças?", "O que você preencheu será perdido.", "Descartar", "Continuar") { guardarRascunho(r, false); tela.voltar() }
         return false
     }
 
@@ -163,7 +169,7 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
     }
 
     private fun sair(aviso: String) {
-        Central.config.rascunhoServico = null
+        guardarRascunho(r, false)
         Avisador.tirar(tela, carro.id)
         tela.voltar()
         Toast.makeText(tela, aviso, Toast.LENGTH_SHORT).show()

@@ -37,14 +37,14 @@ class Intervalo(t: MainActivity, rotuloKm: String, rotuloMeses: String, km: Stri
 }
 
 /** Data e hodômetro da última revisão, os dois opcionais. */
-private class UltimaRevisao(t: MainActivity, private val o: Oficina) {
+private class UltimaRevisao(t: MainActivity, private val o: Oficina, semEla: String) {
     private val km = Campo(t, "Hodômetro", "", TipoCampo.KM)
     private val dia = CampoData(t, "Data", null) { d -> if (km.vazio) o.noTempo?.em(d)?.let { km.valor = Textos.numero(it) } }
 
     val view: View = t.coluna(10) {
         cheio(context.texto("Última revisão", 20f, forte = true).apply { isAccessibilityHeading = true })
         cheio(context.linha(12) { peso(dia.view); peso(km.view) })
-        cheio(context.texto("Se não lembrar, deixe em branco. A contagem começa hoje.", 16f, Tema.suave))
+        cheio(context.texto("Se não lembrar, deixe em branco. $semEla", 16f, Tema.suave))
     }
 
     /** Falso se só um dos dois foi informado ou se não combinam com o hodômetro de agora. */
@@ -64,7 +64,7 @@ private class UltimaRevisao(t: MainActivity, private val o: Oficina) {
 class PrimeiroUso(private val t: MainActivity, private val o: Oficina) {
     private val hodometro = Campo(t, "No painel do carro", o.hodometroKm?.let(Textos::numero) ?: "", TipoCampo.KM)
     private val cada = Intervalo(t, "Distância", "Tempo", o.plano?.cadaKm?.let(Textos::numero) ?: "", o.plano?.cadaMeses?.toString() ?: "")
-    private val ultima = UltimaRevisao(t, o)
+    private val ultima = UltimaRevisao(t, o, "A contagem começa hoje.")
 
     fun montar(): View = t.run {
         coluna(26) {
@@ -101,7 +101,7 @@ class TelaPlano(t: MainActivity, private val carro: Carro) : Tela(t) {
     private val plano = o.plano!!
     private val cada = Intervalo(t, "Distância", "Tempo", plano.cadaKm?.let(Textos::numero) ?: "", plano.cadaMeses?.toString() ?: "")
     private val revisao = o.servicos.firstOrNull { it.revisao }
-    private val ultima = if (revisao == null) UltimaRevisao(t, o) else null
+    private val ultima = if (revisao == null) UltimaRevisao(t, o, "A contagem continua a partir de ${Textos.data(plano.dia)}.") else null
     private var contaDaqui = plano.contaDaqui
     private val origem = t.texto("", 16f, Tema.suave)
     private val contar = t.link("") { contaDaqui = !contaDaqui; pintar() }

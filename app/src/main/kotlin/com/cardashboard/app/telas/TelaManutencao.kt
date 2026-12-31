@@ -1,7 +1,6 @@
 package com.cardashboard.app.telas
 
 import android.content.Intent
-import android.graphics.Typeface
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -15,6 +14,7 @@ import com.cardashboard.app.dados.Rascunho
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.Avisador
 import com.cardashboard.nucleo.contratos.Carro
+import com.cardashboard.nucleo.contratos.Peca
 import com.cardashboard.nucleo.contratos.Servico
 import com.cardashboard.nucleo.manutencao.Etapa
 import com.cardashboard.nucleo.manutencao.LinhaCusto
@@ -148,8 +148,8 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
             addView(coluna(5) {
                 gravity = Gravity.END
                 if (semValores) addView(texto("Completar", 16f, Tema.azul, true)) else {
-                    addView(texto(Formato.reais(s.custo), 20f, forte = true))
-                    addView(linha(4) { if (notas > 0) addView(icone(R.drawable.ic_clipe, Tema.suave, 17)); addView(texto(when (notas) { 0 -> "sem nota"; 1 -> "1 nota"; else -> "$notas notas" }, 16f, Tema.suave)) })
+                    addView(texto(Formato.reais(s.custo), 20f, forte = true).apply { gravity = Gravity.END })
+                    addView(linha(4) { gravity = Gravity.END or Gravity.CENTER_VERTICAL; if (notas > 0) addView(icone(R.drawable.ic_clipe, Tema.suave, 17)); addView(texto(when (notas) { 0 -> "sem nota"; 1 -> "1 nota"; else -> "$notas notas" }, 16f, Tema.suave)) })
                 }
             })
         }
@@ -183,11 +183,12 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
         })
         val teto = linhas.maxOfOrNull { it.total } ?: 0.0
         // As colunas têm a mesma largura em todas as linhas, para as barras poderem ser comparadas.
-        val nomes = largura(linhas.map { it.nome }); val totais = largura(linhas.map { Formato.reais(it.total, 0) })
+        val nomes = maxOf(largura(linhas.map { it.nome }), largura(linhas.map(::rodou), 16f, false)); val totais = largura(linhas.map { Formato.reais(it.total, 0) })
         l.cheio(lista(linhas) { custo(it, teto, nomes, totais) })
     }
 
-    private fun largura(s: List<String>): Int { val p = tela.texto("", 18f, forte = true).paint; return ((s.maxOfOrNull { p.measureText(it) } ?: 0f) + 1).toInt() }
+    private fun rodou(x: LinhaCusto) = if (x.rodado.km >= 1) Textos.km(x.rodado.km) else ""
+    private fun largura(s: List<String>, tam: Float = 18f, forte: Boolean = true): Int { val p = tela.texto("", tam, forte = forte).paint; return ((s.maxOfOrNull { p.measureText(it) } ?: 0f) + 1).toInt() }
 
     private fun parcela(nome: String, valor: Double, cor: Int) = tela.run {
         linha(10) { gravity = Gravity.TOP; addView(View(context).apply { background = forma(context, cor, 3) }, LinearLayout.LayoutParams(dp(14), dp(14)).apply { topMargin = dp(3) }); addView(coluna(2) { addView(texto(nome, 16f, Tema.CLARO)); addView(texto(Formato.reais(valor, 0), 19f, forte = true)) }) }
@@ -206,7 +207,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
                     addView(texto(Formato.reais(x.total, 0), 18f, forte = true).apply { gravity = Gravity.END }, totais, LinearLayout.LayoutParams.WRAP_CONTENT)
                 })
                 cheio(linha(12) {
-                    addView(texto(if (x.rodado.km >= 1) Textos.km(x.rodado.km) else "", 16f, Tema.suave), nomes, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    addView(texto(rodou(x), 16f, Tema.suave), nomes, LinearLayout.LayoutParams.WRAP_CONTENT)
                     peso(texto(x.porKm?.let { "${Formato.reais(it)} por km" } ?: x.semPorKm!!, 16f, Tema.suave))
                 })
             })
@@ -221,7 +222,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
 
     /** Um texto grande que diminui para caber em uma linha. */
     private fun umaLinha(s: String, tam: Float): TextView = tela.texto(s, tam, forte = true).apply {
-        maxLines = 1; typeface = typeface ?: Typeface.DEFAULT; gravity = Gravity.CENTER_VERTICAL
+        maxLines = 1; gravity = Gravity.CENTER_VERTICAL
         height = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, tam * 1.2f, resources.displayMetrics).toInt()
         setAutoSizeTextTypeUniformWithConfiguration(20, tam.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
     }
@@ -229,14 +230,18 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
     companion object {
         const val COMBUSTIVEL = 0xFF5C7A92.toInt()
         // Sobrevivem à remontagem da tela. Ano nulo é o mais novo.
-        private var secao = 0
+        internal var secao = 0
         private var modo = 0
         private var anoEscolhido: Int? = null
         private var aberta: String? = null
     }
 }
 
-/** Abre o formulário. Um serviço novo que ficou pela metade continua de onde parou. */
-fun MainActivity.registrarServico(carro: Carro) = abrirServico(Rascunho.ler(Central.config.rascunhoServico)?.takeIf { it.id == 0L && it.carro == carro.id } ?: rascunhoNovo(carro))
+/** Abre o formulário. Um serviço novo que ficou pela metade continua de onde parou. [peca] é a que vai ser trocada. */
+fun MainActivity.registrarServico(carro: Carro, peca: Peca? = null) {
+    val r = Rascunho.ler(Central.config.rascunhoServico)?.takeIf { it.id == 0L && it.carro == carro.id } ?: rascunhoNovo(carro, revisao = peca == null)
+    if (peca != null && r.pecas.none { Manutencao.chave(it.nome) == Manutencao.chave(peca.nome) }) r.pecas += peca.copy(nota = r.notaComum)
+    abrirServico(r)
+}
 
 fun MainActivity.abrirServico(r: Rascunho) { abrir { TelaServico(this, r) }; if (r.peca != null) abrir { TelaPeca(this, r) } }

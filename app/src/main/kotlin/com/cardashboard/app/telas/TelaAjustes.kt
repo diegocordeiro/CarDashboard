@@ -63,7 +63,7 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
             })
             cheio(cartao(4) {
                 cheio(texto("Backup", 20f, forte = true))
-                cheio(opcao(if (Backup.ligado) Backup.lugar(tela).replaceFirstChar { it.uppercase() } else "Backup no Google Drive", if (!Backup.ligado) "Ligar" else if (cfg.backupErro != null) "Com problema" else cfg.backupMs?.let(::quando) ?: "Fazendo") { abrir { TelaBackup(tela) } })
+                cheio(opcao(if (Backup.ligado) Backup.lugar(tela).replaceFirstChar { it.uppercase() } else "Backup no Google Drive", if (!Backup.ligado) "Ligar" else if (cfg.backupErro != null) "Com problema" else cfg.backupMs?.let(::quando) ?: "Ainda não feito") { abrir { TelaBackup(tela) } })
             })
             cheio(cartao(4) {
                 cheio(texto("Cartão no Android Auto", 20f, forte = true))
