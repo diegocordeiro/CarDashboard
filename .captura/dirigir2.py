@@ -18,10 +18,18 @@ def preco():
     adb('shell','input swipe 540 1900 540 900 300'); time.sleep(1); tocar('Salvar correção'); foto('3-tanque',300); tocar('Viagens'); foto('4-depois',300)
     d=puxar('r1.db'); q=(18*6+40*5.99)/58
     for t,i,km,l,c in d.execute("SELECT tipo,id,km,litros,custo FROM viagem ORDER BY id"):
-        relato.append(f'{t}{i}: {km} km {l:.3f} L R$ {c:.2f} esperado {({1:240,2:15,3:6+2*q,4:3*q})[i]:.2f}')
+        relato.append(f'{t}{i}: {km} km {l:.3f} L R$ {c:.2f} esperado {({2:15,3:6+2*q,4:3*q}).get(i,240):.2f}')
     e=json.loads(d.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0])
     for k,x in (('a',q),('b',6*q),('geral',600+6*q)): relato.append(f'{k}: R$ {e[k]["custo"]:.2f} esperado {x:.2f}')
     relato.append('chaves '+','.join(e)+' preco '+str(d.execute('SELECT preco,antes IS NOT NULL FROM abastecimento').fetchall()))
+def segundo():
+    q=(18*6+40*5.99)/58; abrir(); tocar('Agora'); tocar('Registrar abastecimento'); tocar('Etanol'); cx=[b for t,b in nos() if t in('Litros','Preço por litro')]
+    for b,v in zip(cx,('30','40')):
+        adb('shell','input','tap',str((b[0]+b[2])//2),str(b[3]+90)); time.sleep(1); adb('shell','input','text',v)
+    adb('shell','input keyevent 4'); time.sleep(1); adb('shell','input swipe 540 1900 540 900 300'); time.sleep(1); tocar('Salvar abastecimento'); foto('9-segundo',250)
+    d=puxar('r4.db'); relato.append('estado 2 '+str(json.loads(d.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0]))); relato.append('antes tem medido '+str(['medido' in json.loads(x[0]) for x in d.execute('SELECT antes FROM abastecimento WHERE antes IS NOT NULL')]))
+    abrir(); tocar('Viagens'); tocar('Tanques'); foto('9-tanques2',300); tocar('Corrigir'); digitar('40,00','4'); adb('shell','input keyevent 4'); adb('shell','input swipe 540 1900 540 900 300'); time.sleep(1); tocar('Salvar correção')
+    d=puxar('r5.db'); e=json.loads(d.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0]); relato.append(f'preco no tanque {e["tanque"]["preco"]:.4f} esperado {(28*q+30*4)/58:.4f} referencia {e.get("referenciaBruto")} medido {e["medido"]} tanques {d.execute("SELECT km,custo FROM viagem WHERE tipo=?",("B",)).fetchall()}')
 def fold():
     abrir(); tocar('Agora'); tocar('Registrar abastecimento'); b=[b for t,b in nos() if t=='Litros'][0]
     adb('shell','input','tap',str((b[0]+b[2])//2),str(b[3]+90)); time.sleep(1); adb('shell','input','text','45,5'); time.sleep(1)
@@ -38,6 +46,6 @@ def simular():
     tocar('Agora'); foto('7-simulacao',300); relato.append('agora: '+' | '.join(textos())[:300])
     d=puxar('r3.db'); e=d.execute("SELECT estado FROM carro WHERE nome='Simulação'").fetchone()[0]; relato.append('estado '+str(e)[:900]); relato.append(f'amostras {d.execute("SELECT kml,km,litros FROM amostra WHERE carro=2").fetchall()}')
     abrir(); foto('8-reaberto',250); relato.append('reaberto: '+' | '.join(textos())[:200])
-for f in (preco,fold,excluir,simular): seguro(f)
+for f in (preco,segundo): seguro(f)
 relato.append('FATAL: '+'\n'.join(adb('logcat','-d','-b','crash').splitlines()[:25]))
 open('.captura/fotos/relato.txt','w').write('\n'.join(relato)); print('\n'.join(relato))
