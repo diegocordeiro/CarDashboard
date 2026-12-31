@@ -5,7 +5,7 @@ jobs:
   fotos:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    strategy: { fail-fast: false, matrix: { parte: [6, 7] } }
+    strategy: { fail-fast: false, matrix: { parte: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
