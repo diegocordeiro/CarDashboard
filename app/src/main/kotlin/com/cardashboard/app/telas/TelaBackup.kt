@@ -58,7 +58,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
         l.cheio(texto("Uma cópia de tudo no seu Google Drive, atualizada sozinha. Se o celular quebrar ou for trocado, você restaura e continua de onde parou.", 18f, Tema.CLARO))
         espera?.let { l.cheio(andamento(it)) }
         l.cheio(botao("Escolher o Google Drive", true) { escolher() }.apply { liberar(espera == null) })
-        l.cheio(texto("Na próxima tela, abra o menu no alto à esquerda, toque em Google Drive e depois em Salvar. É só esta vez.", 16f, Tema.suave))
+        l.cheio(texto("Na próxima tela, abra o menu ☰ no alto à esquerda, escolha o Drive com a sua conta e toque em Salvar. É só esta vez.", 16f, Tema.suave))
     }
 
     private fun ligado(l: LinearLayout, espera: String?) = tela.run {
@@ -145,7 +145,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
     private fun <T> fazer(oque: String, f: () -> T, depois: (T) -> Unit) {
         ocupado = oque; atualizar()
         Rotina.naFila {
-            val r = try { Result.success(f()) } catch (e: Exception) { Diario.anotar("$oque ${e.stackTraceToString().take(1_500)}"); Result.failure(e) }
+            val r = try { Result.success(f()) } catch (e: Exception) { if (e is BackupInvalido) Diario.anotar("$oque ${e.message}") else Diario.falha(oque, e); Result.failure(e) }
             tela.runOnUiThread {
                 ocupado = null
                 if (tela.isDestroyed) return@runOnUiThread

@@ -89,7 +89,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
             })
             cheio(divisoria(risco, 18))
             cheio(linha(12) {
-                setPadding(dp(18), dp(2), dp(18), dp(2)); minimumHeight = dp(48)
+                setPadding(dp(18), dp(6), dp(18), dp(6)); minimumHeight = dp(48)
                 peso(texto(Textos.vencimento(o.hodometroKm!! - p.rodouKm, p), 16f, Tema.CLARO)); addView(link("Mudar") { abrir { TelaPlano(tela, carro) } }.apply { contentDescription = "Mudar o intervalo da revisão" })
             })
         }
@@ -159,7 +159,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
 
     private fun custos(l: LinearLayout) = tela.run {
         val c = o.custos
-        l.cheio(linha(8) { listOf("Mês", "Ano", "Km rodado").forEachIndexed { i, s -> peso(pilula(s, i == modo) { modo = i; aberta = null; recarregar() }) } })
+        l.cheio(linha(8) { listOf("Mês", "Ano", "Km rodado").forEachIndexed { i, s -> peso(pilula(s, i == modo) { modo = i; aberta = null; recarregar() }, if (i == 2) 1.35f else 1f) } })
         if (c.anos.isEmpty()) { l.cheio(vazio("Nenhum gasto ainda", "Os custos aparecem com a primeira viagem ou o primeiro serviço.")); return@run }
         val ano = anoEscolhido?.takeIf { it in c.anos } ?: c.anos.first()
         val linhas = when (modo) { 0 -> c.meses(ano); 1 -> c.porAno(); else -> c.porFaixa { o.noTempo?.em(it) } }

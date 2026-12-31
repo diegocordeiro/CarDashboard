@@ -146,11 +146,13 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
 
     private fun somar() { total.text = Formato.reais(r.pecas.sumOf { it.custo } + (obra.reais ?: 0.0)) }
 
-    /** As notas ficam de fora: são de outra compra. */
+    /** Quem copia a última revisão está fazendo outra. As notas ficam de fora: são de outra compra. */
     private fun copiar(s: Servico) {
         val novas = s.pecas.filter { p -> r.pecas.none { Manutencao.chave(it.nome) == Manutencao.chave(p.nome) } }.map { it.copy(nota = r.notaComum) }
-        val fazer = { r.pecas += novas; pintarPecas(); Toast.makeText(tela, "Confira os preços: são os de ${Textos.data(s.dia)}", Toast.LENGTH_LONG).show() }
-        if (novas.isEmpty()) tela.avisar("Nada para copiar", "As peças da última revisão já estão na lista.") else fazer()
+        r.revisao = true; pintarTipo()
+        if (novas.isEmpty()) return tela.avisar("Nada para copiar", "As peças da última revisão já estão na lista.")
+        r.pecas += novas; pintarPecas()
+        Toast.makeText(tela, "Confira os preços: são os de ${Textos.data(s.dia)}", Toast.LENGTH_LONG).show()
     }
 
     private fun salvar() {

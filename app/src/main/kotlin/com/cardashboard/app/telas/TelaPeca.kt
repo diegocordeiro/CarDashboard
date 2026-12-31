@@ -179,7 +179,7 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
         if (pedido == ARQUIVO && origem == null) return
         guardando = true; pintarNota()
         thread {
-            val nova = try { if (pedido == FOTO) Notas.guardarFoto(tela) else Notas.guardar(tela, origem!!) } catch (e: Exception) { Diario.anotar("Nota fiscal: $e"); null }
+            val nova = try { if (pedido == FOTO) Notas.guardarFoto(tela) else Notas.guardar(tela, origem!!) } catch (e: Exception) { Diario.falha("Nota fiscal", e); null }
             tela.runOnUiThread {
                 guardando = false
                 if (nova != null) p.nota = nova
