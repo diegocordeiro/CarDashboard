@@ -32,7 +32,7 @@ open class ProvaActivity : Activity() {
     private fun log(s: String) { Log.i("PROVA", s) }
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); "manutencao" -> manutencao(); "passou" -> { Central.informarHodometro(1, 70_070.0); setContentView(TextView(this)) }; "emdia" -> emDia(); "dirigindo" -> { val f = object : Runnable { override fun run() { Central.mudarConexao(Conexao.CONECTADO); alimentar(); Handler(Looper.getMainLooper()).postDelayed(this, 1000) } }; f.run(); setContentView(TextView(this)) }; "fim" -> { com.cardashboard.app.servico.Rotina.fimDaViagem(this); setContentView(TextView(this)) }; else -> cartao() }
+        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); "manutencao" -> manutencao(); "passou" -> { Central.informarHodometro(1, 70_070.0); setContentView(TextView(this)) }; "emdia" -> emDia(); "dirigindo" -> { val f = object : Runnable { override fun run() { Central.mudarConexao(Conexao.CONECTADO); alimentar(); Handler(Looper.getMainLooper()).postDelayed(this, 5000) } }; f.run(); setContentView(TextView(this)) }; "fim" -> { com.cardashboard.app.servico.Rotina.fimDaViagem(this); setContentView(TextView(this)) }; else -> cartao() }
     }
     private fun linha(l: LinearLayout, a: Int, vararg b: Pair<Bitmap, String>) {
         val x = LinearLayout(this).apply { setPadding(8, 4, 8, 4) }
