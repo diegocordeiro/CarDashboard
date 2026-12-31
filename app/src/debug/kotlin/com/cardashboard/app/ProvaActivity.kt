@@ -65,7 +65,14 @@ open class ProvaActivity : Activity() {
             l.addView(v, LinearLayout.LayoutParams((w * d).toInt(), (a * d).toInt()).apply { bottomMargin = 24 })
         }
         setContentView(l); h.postDelayed({ ConsumoWidget.atualizar(this) }, 500)
+        val visto = arrayOfNulls<String>(3)
+        h.post(object : Runnable { override fun run() {
+            for (i in 0..2) { val d = descricao(l.getChildAt(i))?.substringBefore(':'); if (d != visto[i]) { visto[i] = d; log("tela$i $d") } }
+            h.postDelayed(this, 30)
+        } })
     }
+    private fun descricao(v: android.view.View): String? { if (v is ImageView && v.id == R.id.imagem) return v.contentDescription?.toString(); if (v is android.view.ViewGroup) for (i in 0 until v.childCount) descricao(v.getChildAt(i))?.let { return it }; return null }
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (e.action == 1) log("toque ${e.x.toInt()} ${e.y.toInt()}"); return super.dispatchTouchEvent(e) }
     private lateinit var b: MediaBrowser
     private fun cartao() {
         alimentar()

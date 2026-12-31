@@ -13,14 +13,14 @@ def a2(): prova('imagens','2'); pass
 def a3(): prova('cartao'); time.sleep(12)
 def vista(): return re.findall(r'name="vista" value="(\d)"',adb('shell',f'run-as {P} cat shared_prefs/config.xml'))
 def a4(classe='ProvaActivity',n='5'):
-    adb('shell','am','force-stop',P); time.sleep(1); adb('shell',f'am start -W -n {P}/com.cardashboard.app.{classe} --es o widget'); time.sleep(7); relato.append(f'== {classe}')
-    for nome,qual in (('Temperatura do ar',0),('Tanque',1),('Total',0)):
-        x=[b for t,b in nos() if t==nome]
-        if len(x)<=qual: relato.append(f'sem {nome}: '+' | '.join(t for t,_ in nos() if t)[:300]); continue
-        b=x[qual]; adb('logcat','-c'); adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(7)
-        relato.append(f'{nome}: {vista()} | '+' | '.join(t[:22] for t,_ in nos() if ': ' in t)[:120])
-        g=[l[19:230] for l in adb('logcat','-d').splitlines() if re.search('widget|RemoteViews|TooLarge|DeadObject|Parcel|!!!',l,re.I) and 'uiautomator' not in l]; relato.extend(g[:9])
-    foto(f'{n}-widget',420)
+    adb('shell','am','force-stop',P); time.sleep(1); adb('shell',f'am start -W -n {P}/com.cardashboard.app.{classe} --es o widget'); time.sleep(7); adb('logcat','-c')
+    ps=[]
+    for nome in ('Viagem','Tanque','Total','Temperatura do ar'):
+        x=[b for t,b in nos() if t==nome]; ps.append(((x[0][0]+x[0][2])//2,(x[0][1]+x[0][3])//2) if x else None)
+    relato.append(f'== {classe} {ps}'); adb('logcat','-c')
+    for i in (3,1,2): adb('shell',f'input tap {ps[i][0]} {ps[i][1]}'); time.sleep(4)
+    adb('shell',' ; '.join(f'input tap {ps[i][0]} {ps[i][1]}' for i in (0,1,2,3,0,1,2,3,1))); time.sleep(8)
+    relato.append(f'gravado {vista()}'); relato.extend(l[6:18]+l[30:110] for l in adb('logcat','-d','-s','PROVA:I').splitlines() if 'PROVA' in l); foto(f'{n}-widget',300)
 def a7(): a4('ProvaWidget','6')
 def a5():
     adb('shell','am','force-stop',P); abrir(); time.sleep(1); foto('6-agora',420); relato.append(' | '.join(textos())); adb('shell','input swipe 540 1900 540 700 300'); time.sleep(1)
