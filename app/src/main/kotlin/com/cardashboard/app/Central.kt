@@ -128,7 +128,9 @@ object Central {
 
     // Dados do carro
 
-    fun processar(l: Leitura) = synchronized(trava) {
+    /** [simulada] evita que uma leitura falsa atrasada entre no carro real ao desligar a simulação, e o contrário. */
+    fun processar(l: Leitura, simulada: Boolean) = synchronized(trava) {
+        if (simulada != simulando) return
         val r = motor.processar(l)
         val id = motor.carro.id
         r.viagem?.let {

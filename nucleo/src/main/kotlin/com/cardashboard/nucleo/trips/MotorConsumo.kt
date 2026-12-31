@@ -36,17 +36,28 @@ data class EstadoCarro(
     val medido: Medido? = null,
     /** Valor de [Medido.brutoL] no último tanque cheio. */
     val referenciaBrutoL: Double? = null,
+    /** O motorista ajustou a mistura do tanque depois do último abastecimento. */
+    val etanolManual: Boolean = false,
 )
 
 /** Contadores que nunca zeram e permitem refazer a conta quando uma informação do motorista muda. */
 data class Medido(
+    /** Litros já calibrados, para conferir se os contadores acompanharam tudo o que rodou. */
+    val litros: Double = 0.0,
     /** Litros antes da calibração. */
     val brutoL: Double = 0.0,
     /** Ar que virou combustível: litros × [Mistura.arPorLitro] da mistura usada na hora. */
     val ar: Double = 0.0,
-    /** Litros que não dependem da mistura estimada: vazão direta ou etanol lido do carro. */
+    /** Litros que não dependem dos abastecimentos: vazão direta, etanol lido do carro ou ajustado pelo motorista. */
     val diretoL: Double = 0.0,
-)
+) {
+    operator fun plus(o: Medido) = Medido(litros + o.litros, brutoL + o.brutoL, ar + o.ar, diretoL + o.diretoL)
+    fun menos(o: Medido?) = o?.let { Medido(litros - it.litros, brutoL - it.brutoL, ar - it.ar, diretoL - it.diretoL) }
+
+    /** Quanto [antigos] litros mudam com outra mistura. */
+    fun fator(antigos: Double, etanolFracao: Double): Double =
+        if (antigos <= 0) 1.0 else ((diretoL + ar / Mistura.arPorLitro(etanolFracao)) / antigos).takeIf { abs(it - 1) > 1e-6 } ?: 1.0
+}
 
 data class ConferenciaEtanol(val carroAntes: Double, val estimadoAntes: Double, val kmRodado: Double)
 
@@ -83,7 +94,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             if (estado.a.inicioMs == 0L) estado = estado.copy(a = estado.a.copy(inicioMs = l.tMs))
             estado = estado.copy(ultimoMotorMs = l.tMs)
         }
-        acumular(l, vz.litrosHora, vz.formula == Formula.VAZAO || usaCarro)
+        acumular(l, vz.litrosHora, vz.formula == Formula.VAZAO || usaCarro || estado.etanolManual)
         conferirEtanol()
 
         anterior = l
@@ -111,6 +122,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
         estado = estado.copy(
             a = estado.a + d, b = estado.b + d, geral = estado.geral + d, rodado = estado.rodado + d, tanque = estado.tanque.consumir(litros),
             medido = Medido(
+                m.litros + litros,
                 m.brutoL + litros / carro.calibracao,
                 m.ar + if (direto) 0.0 else litros * Mistura.arPorLitro(estado.tanque.etanolFracao),
                 m.diretoL + if (direto) litros else 0.0,
@@ -142,6 +154,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             parciaisL = if (a.encheu) 0.0 else bomba,
             conferenciaEtanol = conferencia,
             referenciaBrutoL = if (a.encheu) antes.medido?.brutoL else antes.referenciaBrutoL,
+            etanolManual = false,
         )
         atualizarPainel()
         return AbastecimentoProcessado(antes.b.takeIf { a.encheu }, proposta, antes.b.litros, bomba)
@@ -149,53 +162,41 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
 
     /**
      * Desfaz o último abastecimento, registrado em [tMs]. [novo] o substitui.
-     * O que rodou depois dele continua valendo, com os litros e o custo refeitos para o combustível e o preço certos.
+     * O que rodou depois dele é refeito para o combustível e o preço certos, como se o registro sempre tivesse sido esse.
      */
     fun corrigirAbastecimento(antes: EstadoCarro, novo: Abastecimento?, tMs: Long, gravadas: List<ViagemSalva> = emptyList()): Correcao {
         val agora = estado
         val depois = rodadoDesde(antes)
+        val medidas = agora.medido?.menos(antes.medido)?.takeIf { abs(it.litros - depois.litros) < 1e-6 * maxOf(1.0, depois.litros) }
         estado = antes
-        var r = novo?.let { abastecer(it) }
-        val f = fatorLitros(antes.medido, agora.medido, depois.litros, estado.tanque.etanolFracao)
-        val certo = estado.tanque.precoL
+        // Sem saber quanto a bomba de antes mediu sem calibração, não propõe nada: a proposta poderia calibrar duas vezes.
+        val r = novo?.let { abastecer(it) }?.let { if (antes.referenciaBrutoL == null) it.copy(calibracaoProposta = null) else it }
+        val certo = estado
+        val f = medidas?.fator(depois.litros, certo.tanque.etanolFracao) ?: 1.0
+        val preco = certo.tanque.precoL
         val errado = agora.tanque.precoL
         /** [parteL] são os litros do trip gastos depois do abastecimento. */
-        fun refazer(t: Trip, parteL: Double) =
-            t.copy(litros = t.litros + parteL * (f - 1), custo = (t.custo + parteL * (f * certo - errado)).coerceAtLeast(0.0))
-        // Um trip que começou depois está todo no trecho; um que começou antes contém o trecho todo.
-        fun refazer(t: Trip) = refazer(t, minOf(t.litros, depois.litros))
+        fun refazer(t: Trip, parteL: Double) = parteL.coerceIn(0.0, t.litros).let { p ->
+            t.copy(litros = t.litros + p * (f - 1), custo = (t.custo + p * (f * preco - errado)).coerceAtLeast(0.0))
+        }
+        /** Uma viagem que já estava em andamento só muda na parte rodada depois do abastecimento. */
+        fun refazerViagem(t: Trip) = refazer(t, if (t.inicioMs == antes.a.inicioMs) t.litros - antes.a.litros else t.litros)
 
-        val semMedidas = antes.referenciaBrutoL == null
-        if (semMedidas) r = r?.copy(calibracaoProposta = null)
-        val brutoAntes = antes.medido?.brutoL ?: 0.0
-        val medido = agora.medido ?: Medido()
-        estado = estado.copy(
-            a = refazer(agora.a), geral = refazer(agora.geral), rodado = refazer(agora.rodado),
-            b = estado.b + Trip(depois.km, depois.litros * f, depois.litros * f * certo),
-            tanque = estado.tanque.consumir(depois.litros * f),
-            medido = medido.copy(brutoL = brutoAntes + (medido.brutoL - brutoAntes) * f),
-            referenciaBrutoL = if (semMedidas) null else estado.referenciaBrutoL,
-            ultimoMotorMs = agora.ultimoMotorMs, etanolLidoPct = agora.etanolLidoPct, confiancaEtanol = agora.confiancaEtanol,
+        val zerouB = agora.b.inicioMs != antes.b.inicioMs && agora.b.inicioMs != tMs
+        estado = certo.copy(
+            a = refazerViagem(agora.a), geral = refazer(agora.geral, depois.litros), rodado = refazer(agora.rodado, depois.litros),
+            b = if (zerouB) refazer(agora.b, agora.b.litros) else certo.b + Trip(depois.km, depois.litros * f, depois.litros * f * preco),
+            temReferencia = certo.temReferencia && !zerouB,
+            tanque = certo.tanque.consumir(depois.litros * f).let { if (agora.etanolManual) it.copy(etanolFracao = agora.tanque.etanolFracao) else it },
+            etanolManual = agora.etanolManual || certo.etanolManual,
+            medido = if (medidas == null) agora.medido else antes.medido!! + medidas.copy(litros = medidas.litros * f, brutoL = medidas.brutoL * f),
+            referenciaBrutoL = certo.referenciaBrutoL.takeIf { medidas != null },
+            // A confiança na leitura do carro volta ao que era: a conferência é refeita com a estimativa certa.
+            ultimoMotorMs = agora.ultimoMotorMs, etanolLidoPct = agora.etanolLidoPct,
         )
         atualizarPainel()
-        if (f == 1.0 && abs(certo - errado) < 1e-9) return Correcao(r, emptyList(), f)
-
-        // Das viagens gravadas, no máximo uma já estava em andamento no abastecimento. Só a parte final dela muda.
-        val (inteiras, cortadas) = gravadas.filter { it.fimMs > tMs }.partition { it.comecoMs >= tMs }
-        val resto = depois.litros - minOf(agora.a.litros, depois.litros) - inteiras.sumOf { it.trip.litros }
-        return Correcao(
-            r,
-            inteiras.map { it.copy(trip = refazer(it.trip, it.trip.litros)) } +
-                cortadas.map { it.copy(trip = refazer(it.trip, resto.coerceIn(0.0, it.trip.litros))) },
-            f,
-        )
-    }
-
-    /** Quanto os litros mudam com a mistura certa. Sem os contadores, de versões antigas, ficam como estão. */
-    private fun fatorLitros(antes: Medido?, agora: Medido?, litros: Double, etanolFracao: Double): Double {
-        if (antes == null || agora == null || litros <= 0) return 1.0
-        val certos = agora.diretoL - antes.diretoL + (agora.ar - antes.ar) / Mistura.arPorLitro(etanolFracao)
-        return (certos / litros).takeIf { abs(it - 1) > 1e-6 } ?: 1.0
+        val mudou = f != 1.0 || abs(preco - errado) > 1e-9
+        return Correcao(r, if (mudou) gravadas.filter { it.fimMs > tMs }.map { it.copy(trip = refazerViagem(it.trip)) } else emptyList(), f)
     }
 
     /** O trip B só entra para estados gravados antes do contador [EstadoCarro.rodado], em que ele começa igual ao geral. */
@@ -222,7 +223,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     }
 
     fun ajustarEtanol(pct: Double) {
-        estado = estado.copy(tanque = estado.tanque.copy(etanolFracao = pct.coerceIn(0.0, 100.0) / 100))
+        estado = estado.copy(tanque = estado.tanque.copy(etanolFracao = pct.coerceIn(0.0, 100.0) / 100), etanolManual = true)
         atualizarPainel()
     }
 
