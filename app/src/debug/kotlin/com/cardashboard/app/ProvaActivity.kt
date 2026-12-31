@@ -32,7 +32,7 @@ open class ProvaActivity : Activity() {
     private fun log(s: String) { Log.i("PROVA", s) }
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); "manutencao" -> manutencao(); "passou" -> { Central.informarHodometro(1, 70_070.0); setContentView(TextView(this)) }; "emdia" -> emDia(); "fim" -> { com.cardashboard.app.servico.Rotina.fimDaViagem(this); setContentView(TextView(this)) }; else -> cartao() }
+        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); "manutencao" -> manutencao(); "passou" -> { Central.informarHodometro(1, 70_070.0); setContentView(TextView(this)) }; "emdia" -> emDia(); "dirigindo" -> { val f = object : Runnable { override fun run() { Central.mudarConexao(Conexao.CONECTADO); alimentar(); Handler(Looper.getMainLooper()).postDelayed(this, 1000) } }; f.run(); setContentView(TextView(this)) }; "fim" -> { com.cardashboard.app.servico.Rotina.fimDaViagem(this); setContentView(TextView(this)) }; else -> cartao() }
     }
     private fun linha(l: LinearLayout, a: Int, vararg b: Pair<Bitmap, String>) {
         val x = LinearLayout(this).apply { setPadding(8, 4, 8, 4) }
@@ -69,7 +69,7 @@ open class ProvaActivity : Activity() {
             }
             b.salvarEstado(1, com.cardashboard.nucleo.trips.EstadoCarro(geral = Trip(7640.0, 796.0, 4899.0, ms(d("2026-12-26"), 7)), rodado = Trip(7640.0, 796.0, 4899.0, 0)))
             m.salvarPlano(1, PlanoRevisao(10_000.0, 12, d("2026-12-26"), 61_320.0, false)); m.informar(1, LeituraHodometro(ms(d("2026-12-26"), 6), 61_320.0, 0.0))
-            fun s(dia: String, km: Double, r: Boolean, obra: Double, vararg p: Peca) = m.salvarServico(1, Servico(0, d(dia), km, r, obra, p.toList()), null)
+            fun s(dia: String, km: Double, r: Boolean, obra: Double, vararg p: Peca) = m.salvarServico(1, Servico(0, d(dia), km, r, obra, p.toList()))
             s("2025-01-10", 39_830.0, true, 276.4, oleo(46.9, nota("a1")), Peca("Filtro de óleo", 1, 34.0, "a1.jpg"), Peca("Filtro de ar", 1, 52.0, "a1.jpg"), Peca("Filtro de cabine", 1, 48.0, nota("a2")))
             s("2025-08-09", 47_200.0, false, 0.0, Peca("Pneus", 4, 590.0, nota("a3"), true, 45_000.0, null))
             s("2025-12-02", 50_210.0, true, 206.4, oleo(49.9, nota("a4")), Peca("Filtro de óleo", 1, 36.0, "a4.jpg"), Peca("Filtro de ar", 1, 54.0, "a4.jpg"), Peca("Velas", 4, 29.0, nota("a5")))
@@ -78,7 +78,7 @@ open class ProvaActivity : Activity() {
         }
         Central.iniciar(this); java.io.File(filesDir, "prova.txt").writeText("hodometro ${Central.hodometroKm} hoje ${java.time.LocalDate.now()} itens ${Oficina(Central.carro).itens.map { it.nome to it.prazo.etapa }}"); setContentView(TextView(this).apply { text = "ok" })
     }
-    private fun emDia() { Central.informarHodometro(1, 68_960.0); val o = Oficina(Central.carro); Central.salvarServico(o, Servico(0, o.hoje, 68_960.0, true, 220.0, listOf(oleo(54.9, "a6.jpg")))); setContentView(TextView(this)) }
+    private fun emDia() { Central.informarHodometro(1, 68_960.0); val o = Oficina(Central.carro); Central.salvarServico(o.carro, Servico(0, o.hoje, 68_960.0, true, 220.0, listOf(oleo(54.9, "a6.jpg")))); setContentView(TextView(this)) }
     private fun alimentar() { val t = System.currentTimeMillis(); for (i in 0..8) Central.processar(Leitura(t - 8000 + i * 1000L, 70.0, 2000.0, mafGs = 12.0, lambda = 1.0, arC = 38.0 + i, cargaPct = 40.0, estadoInjecao = 2), false) }
     private fun banco() {
         val b = com.cardashboard.app.dados.Banco(applicationContext); val h = 3600000L; val t0 = 1000 * h; val out = StringBuilder()
