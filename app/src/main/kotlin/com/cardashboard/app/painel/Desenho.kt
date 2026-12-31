@@ -15,7 +15,6 @@ class Cores(val fundo: Int, val texto: Int, val suave: Int, val trilho: Int, val
 }
 
 val NOITE = Cores(0xFF0A0E12.toInt(), 0xFFF2F5F7.toInt(), 0xFFB7C2CC.toInt(), 0xFF26313B.toInt(), 0xFF4FB3FF.toInt(), 0xFFFFB454.toInt(), 0xFF5FD6B4.toInt(), 0xFFFF7A5C.toInt())
-val DIA = Cores(0xFFFFFFFF.toInt(), 0xFF10161B.toInt(), 0xFF4A5661.toInt(), 0xFFD5DCE2.toInt(), 0xFF0B6BB8.toInt(), 0xFFA34E00.toInt(), 0xFF0B7A5B.toInt(), 0xFFB83D26.toInt())
 
 /** Tons claros: no cartão da tela inicial, o Android Auto reduz a imagem a cerca de um terço da força. */
 val CARTAO = Cores(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF36424D.toInt(), 0xFFB8ECFF.toInt(), 0xFFFFD21F.toInt(), 0xFF8DFFD9.toInt(), 0xFFFFB3A3.toInt())
@@ -130,8 +129,8 @@ object Desenho {
     }
 
     /** Conteúdo do widget, esticado para a proporção pedida: [largura] × [altura] em pixels, com fundo transparente. */
-    fun resumo(ctx: Context, x: Resumo, claro: Boolean, largura: Int, altura: Int): Bitmap {
-        val cores = if (claro) DIA else NOITE
+    fun resumo(ctx: Context, x: Resumo, largura: Int, altura: Int): Bitmap {
+        val cores = NOITE
         val bmp = Bitmap.createBitmap(largura, altura, Bitmap.Config.ARGB_8888)
         // Desenha em uma área de pelo menos 394 × 330, na escala que couber.
         val u = minOf(largura / 394f, altura / 330f); val w = largura / u; val h = altura / u

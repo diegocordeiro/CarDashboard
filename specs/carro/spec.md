@@ -37,7 +37,7 @@ O Android Auto escurece a imagem, corta as laterais e escreve na metade de baixo
 
 - Um número grande, um medidor e até três valores da vista atual.
 - Quatro botões trocam de vista quando cada um tem pelo menos 48 dp. Em tamanho menor, tocar passa para a próxima vista.
-- Segue o tema claro ou escuro do celular.
+- Sempre escuro, porque o tema claro do celular ofuscaria à noite no carro.
 
 ## Temperatura do ar (RF-23)
 

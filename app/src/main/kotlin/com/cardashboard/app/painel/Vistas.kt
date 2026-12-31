@@ -24,6 +24,7 @@ data class Resumo(val numero: String, val unidade: String, val papel: Papel, val
 class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados: String) {
     private val d = Destaque(p, semDados)
     private val resta = Formato.autonomia(p)
+    val semConsumo get() = d.numero == "–"
     private fun escala(v: Double, maximo: Double) = (v / maximo).coerceIn(0.0, 1.0).toFloat()
 
     /** Usa o número já arredondado, para o desenho só mudar quando o texto muda. */
@@ -99,7 +100,7 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
     /** Título e texto do cartão. O mais importante vem primeiro, porque a central corta textos longos. */
     fun titulo(v: Vista): String = when {
         v == Vista.AR -> p.ar.agoraC?.let { "Ar a ${graus(it)} °C" } ?: "Ar sem leitura"
-        d.numero == "–" -> d.situacao ?: "Sem dados do carro"
+        semConsumo -> d.situacao ?: "Sem dados do carro"
         else -> "${d.numero} ${d.unidade}"
     }
     fun texto(v: Vista): String {

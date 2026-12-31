@@ -138,7 +138,7 @@ As metas são propostas iniciais e devem ser revistas após o teste no carro.
 | RNF-01 | Precisão | Erro de litros de até 5% contra a bomba após 3 tanques cheios |
 | RNF-02 | Atualização | Velocidade e ar lidos ao menos 1 vez por segundo; cartão atualizado a cada 1 a 3 s |
 | RNF-03 | Segurança ao dirigir | Em cada vista, no máximo 1 medidor e 4 blocos; nada pisca e nada exige digitação |
-| RNF-04 | Legibilidade | Tema claro e escuro, contraste mínimo de 4,5:1, sem depender só da cor |
+| RNF-04 | Legibilidade | Tema escuro, que não ofusca à noite; contraste mínimo de 4,5:1, sem depender só da cor |
 | RNF-05 | Só leitura | O app nunca apaga falhas nem envia comandos que alterem o carro |
 | RNF-06 | Confiabilidade | Se o app fechar, perde no máximo 10 s de dados |
 | RNF-07 | Bateria do carro | Consultas ao carro param em até cerca de 1 min após o motor desligar. Voltam só com sinal de uso: tensão da bateria subindo ou Android Auto ligado |

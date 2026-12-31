@@ -31,10 +31,10 @@ class TelaAgora(t: MainActivity) : Tela(t) {
     private val conectar = t.botao("Conectar") { conectar() }
 
     override fun montar(): View = tela.run {
-        coluna(14) {
+        coluna(10) {
             cheio(linha(12) { peso(nome); addView(conexao) })
             cheio(aviso)
-            cheio(coluna(8) { addView(linha(10) { addView(valor); addView(unidade) }); cheio(barra, dp(48)) })
+            cheio(coluna(8) { addView(linha(10) { addView(valor); addView(unidade) }); cheio(barra, dp(40)) })
             cheio(viagem.montar())
             cheio(tanque.montar(nivel.view, mistura))
             cheio(total.montar())
@@ -82,8 +82,8 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         private val soma = tela.texto("", 17f, Tema.CLARO)
 
         fun montar(vararg meio: View, altura: Int = LinearLayout.LayoutParams.WRAP_CONTENT): View = tela.run {
-            cartao(10) {
-                setPadding(dp(16), dp(14), dp(16), if (tipo == null) dp(16) else dp(4))
+            cartao(6) {
+                setPadding(dp(16), dp(12), dp(16), if (tipo == null) dp(14) else 0)
                 cheio(linha(12) {
                     addView(icone(icone, cor)); peso(coluna(2) { addView(texto(titulo, 19f, forte = true).apply { isAccessibilityHeading = true }); addView(sub) })
                     addView(coluna(2) { listOf(numero, nota).forEach { it.gravity = android.view.Gravity.END; addView(it) } })

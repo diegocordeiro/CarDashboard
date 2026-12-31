@@ -147,7 +147,7 @@ class CartaoService : MediaBrowserService() {
                 MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, v.name)
                     .putString(MediaMetadata.METADATA_KEY_TITLE, c.titulo(v))
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, if (Central.config.leitor == null && !Central.simulando) "Escolha o leitor no celular" else c.texto(v))
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, if (c.semConsumo && Central.config.leitor == null && !Central.simulando) "Escolha o leitor no celular" else c.texto(v))
                     .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, Desenho.cartao(this, c.medidorCartao(v), v.nome))
                     .build()
             )
