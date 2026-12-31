@@ -9,12 +9,13 @@ import com.cardashboard.nucleo.contratos.Abastecimento
 import com.cardashboard.nucleo.contratos.Carro
 import com.cardashboard.nucleo.contratos.Combustivel
 import com.cardashboard.nucleo.contratos.Trip
+import com.cardashboard.nucleo.trips.Amostra
 import com.cardashboard.nucleo.trips.EstadoCarro
+import com.cardashboard.nucleo.trips.ViagemSalva
 
-data class ViagemSalva(val id: Long, val fimMs: Long, val trip: Trip)
 data class AbastecimentoSalvo(val id: Long, val dados: Abastecimento, /** Só o último guarda o estado anterior. */ val antes: EstadoCarro?)
 
-class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 1) {
+class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 2) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -22,12 +23,15 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 1) {
         db.execSQL("CREATE TABLE abastecimento(id INTEGER PRIMARY KEY AUTOINCREMENT, carro INTEGER NOT NULL, t INTEGER NOT NULL, litros REAL NOT NULL, combustivel TEXT NOT NULL, preco REAL NOT NULL, encheu INTEGER NOT NULL, etanol REAL NOT NULL, antes TEXT)")
         // tipo: A = viagem, B = tanque
         db.execSQL("CREATE TABLE viagem(id INTEGER PRIMARY KEY AUTOINCREMENT, carro INTEGER NOT NULL, tipo TEXT NOT NULL, inicio INTEGER NOT NULL, fim INTEGER NOT NULL, km REAL NOT NULL, litros REAL NOT NULL, custo REAL NOT NULL)")
-        db.execSQL("CREATE TABLE amostra(carro INTEGER NOT NULL, t INTEGER NOT NULL, kml REAL NOT NULL)")
+        db.execSQL("CREATE TABLE amostra(carro INTEGER NOT NULL, t INTEGER NOT NULL, kml REAL NOT NULL, km REAL, litros REAL)")
         db.execSQL("CREATE INDEX i_viagem ON viagem(carro, tipo, fim)")
         db.execSQL("CREATE INDEX i_amostra ON amostra(carro, t)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) {
+        // Versão 2: km e litros de cada amostra, para o gráfico somar em vez de fazer média de médias (RF-06).
+        if (antiga < 2) for (coluna in listOf("km", "litros")) db.execSQL("ALTER TABLE amostra ADD COLUMN $coluna REAL")
+    }
 
     private fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
@@ -78,16 +82,29 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 1) {
     }
 
     fun viagens(carro: Long, tipo: String, limite: Int = 200): List<ViagemSalva> =
-        consultar("SELECT id,inicio,fim,km,litros,custo FROM viagem WHERE carro=? AND tipo=? ORDER BY fim DESC LIMIT $limite", carro, tipo) {
-            ViagemSalva(it.getLong(0), it.getLong(2), Trip(it.getDouble(3), it.getDouble(4), it.getDouble(5), it.getLong(1)))
-        }
+        consultar("SELECT id,inicio,fim,km,litros,custo FROM viagem WHERE carro=? AND tipo=? ORDER BY fim DESC LIMIT $limite", carro, tipo, f = ::viagem)
 
-    fun salvarAmostra(carro: Long, tMs: Long, kmL: Double) {
-        writableDatabase.insertOrThrow("amostra", null, ContentValues().apply { put("carro", carro); put("t", tMs); put("kml", kmL) })
+    /** Viagens que começaram no período. Os limites entram no texto porque o Android passa argumentos como texto, e [COMECO] não os converteria. */
+    fun viagensEntre(carro: Long, de: Long, ate: Long): List<ViagemSalva> =
+        consultar("SELECT id,inicio,fim,km,litros,custo FROM viagem WHERE carro=? AND tipo='A' AND $COMECO >= $de AND $COMECO < $ate ORDER BY fim DESC", carro, f = ::viagem)
+
+    fun primeiraViagemMs(carro: Long): Long? =
+        consultar("SELECT MIN($COMECO) FROM viagem WHERE carro=? AND tipo='A'", carro) { if (it.isNull(0)) null else it.getLong(0) }.firstOrNull()
+
+    private fun viagem(c: Cursor) = ViagemSalva(c.getLong(0), c.getLong(2), Trip(c.getDouble(3), c.getDouble(4), c.getDouble(5), c.getLong(1)))
+
+    /** kml fica zero quando não há como calcular (carro parado ou corte de combustível). */
+    fun salvarAmostra(carro: Long, tMs: Long, trecho: Trip) {
+        val kmL = if (trecho.litros > 0 && trecho.km > 0.01) (trecho.km / trecho.litros).coerceAtMost(30.0) else 0.0
+        writableDatabase.insertOrThrow("amostra", null, ContentValues().apply {
+            put("carro", carro); put("t", tMs); put("kml", kmL); put("km", trecho.km); put("litros", trecho.litros)
+        })
     }
 
-    fun amostras(carro: Long, de: Long, ate: Long): List<Pair<Long, Double>> =
-        consultar("SELECT t,kml FROM amostra WHERE carro=? AND t BETWEEN ? AND ? ORDER BY t", carro, de, ate) { it.getLong(0) to it.getDouble(1) }
+    fun amostras(carro: Long, de: Long, ate: Long): List<Amostra> =
+        consultar("SELECT t,kml,km,litros FROM amostra WHERE carro=? AND t BETWEEN ? AND ? ORDER BY t", carro, de, ate) {
+            Amostra(it.getLong(0), it.getDouble(1), if (it.isNull(2)) null else it.getDouble(2), if (it.isNull(3)) null else it.getDouble(3))
+        }
 
     // Abastecimentos
 
@@ -115,4 +132,6 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 1) {
                 it.getString(7)?.let(EstadoJson::ler),
             )
         }
+
+    private companion object { const val COMECO = "(CASE WHEN inicio > 0 THEN inicio ELSE fim END)" }
 }

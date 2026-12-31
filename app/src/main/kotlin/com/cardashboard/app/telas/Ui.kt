@@ -14,6 +14,10 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.provider.MediaStore
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -33,6 +37,8 @@ import com.cardashboard.nucleo.contratos.Painel
 /** Peças visuais do app, sem bibliotecas externas. Medidas em dp e sp. */
 object Tema {
     val fundo = NOITE.fundo; val texto = NOITE.texto; val suave = NOITE.suave; val azul = NOITE.barra; val laranja = NOITE.media; val verde = NOITE.corte
+    const val CLARO = 0xFFD3DCE4.toInt()
+    const val CORAL = 0xFFFF9B8A.toInt(); const val ABAIXO = 0xFF4A6E8C.toInt()
     const val CARTAO = 0xFF1A2128.toInt(); const val BOTAO = 0xFF33404B.toInt(); const val BORDA = 0xFF5C6A77.toInt(); const val LINHA = 0xFF26313B.toInt(); const val SELECAO = 0xFF12344D.toInt()
 }
 
@@ -97,6 +103,26 @@ fun Context.opcao(rotulo: String, valor: String, acao: () -> Unit) = linha(12) {
     setOnClickListener { acao() }
 }
 
+/** Resposta ao toque por cima de [fundo]. */
+fun Context.tocavel(fundo: GradientDrawable?) = RippleDrawable(ColorStateList.valueOf(0x30FFFFFF), fundo, forma(this, -1, 16))
+
+fun Context.divisoria(cor: Int, margem: Int): View = coluna { setPadding(dp(margem), 0, dp(margem), 0); cheio(View(context).apply { setBackgroundColor(cor) }, dp(1)) }
+
+fun Context.link(s: String, acao: () -> Unit) = texto(s, 16f, Tema.azul, true).apply { minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL; isClickable = true; isFocusable = true; setOnClickListener { acao() } }
+
+fun Context.botaoSeta(s: String, descricao: String, cor: Int, acao: () -> Unit) = texto(s, 32f, forte = true).apply {
+    background = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), forma(context, cor, 12), null); gravity = Gravity.CENTER; contentDescription = descricao
+    minWidth = dp(48); minHeight = dp(48); isClickable = true; isFocusable = true; setOnClickListener { acao() }
+}
+
+/** Número grande com a unidade menor ao lado. */
+fun comUnidade(valor: String, unidade: String, cor: Int = Tema.suave, tam: Float = 0.62f): CharSequence {
+    if (unidade.isEmpty()) return valor
+    return SpannableString("$valor $unidade").apply {
+        setSpan(RelativeSizeSpan(tam), valor.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); setSpan(ForegroundColorSpan(cor), valor.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+}
+
 fun Context.numero(valor: String, legenda: String, cor: Int = Tema.texto, tam: Float = 36f) = coluna(2) { addView(texto(valor, tam, cor, true)); addView(texto(legenda, 15f, Tema.suave)) }
 
 fun Context.escolher(tituloS: String, itens: List<String>, acao: (Int) -> Unit) {
@@ -136,7 +162,48 @@ class ProporcaoView(ctx: Context, private val cor: Int, private val resto: Int) 
     }
 }
 
-/** Consumo ao longo da viagem, com a média tracejada. */
+/** Uma barra entre duas frações da largura. Nulo é um trecho sem dados e fica vazio. */
+class Barra(val de: Double, val ate: Double, val kmL: Double?)
+
+/** Consumo em barras, com a média tracejada. [rotulos] vão no eixo de baixo, na fração indicada. */
+class BarrasView(ctx: Context, private val barras: List<Barra>, private val media: Double?, private val rotulos: List<Pair<Double, String>>, descricao: String) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val valores = barras.mapNotNull { it.kmL }
+    private val pico = maxOf(valores.maxOrNull() ?: 0.0, media ?: 0.0)
+    init { contentDescription = "$descricao, de ${Formato.n(valores.minOrNull())} a ${Formato.n(valores.maxOrNull())} km por litro, com média de ${Formato.n(media)}" }
+
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density
+        p.style = Paint.Style.FILL; p.typeface = Fontes.media(context)
+        p.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+        val letra = p.textSize
+        val esq = p.measureText("30") + 10 * d; val larg = width - esq; val topo = letra + 8 * d; val base = height - letra - 10 * d
+        val (teto, passo) = when { pico <= 10 -> 10 to 5; pico <= 15 -> 15 to 5; pico <= 20 -> 20 to 10; else -> 30 to 10 }
+        fun x(f: Double) = (esq + larg * f).toFloat()
+        fun y(v: Double) = (base - (base - topo) * (v.coerceAtMost(teto.toDouble()) / teto)).toFloat()
+        for (v in 0..teto step passo) {
+            p.color = Tema.suave; c.drawText("$v", 0f, y(v.toDouble()) + letra * 0.35f, p)
+            p.color = Tema.BOTAO; c.drawRect(esq, y(v.toDouble()), width.toFloat(), y(v.toDouble()) + d, p)
+        }
+        p.color = Tema.suave
+        for ((f, s) in rotulos) { val w = p.measureText(s); c.drawText(s, (x(f) - w / 2).coerceIn(esq, maxOf(esq, width - w)), height - 2 * d, p) }
+        for (b in barras) b.kmL?.let { v ->
+            val folga = minOf(2 * d, (x(b.ate) - x(b.de)) * 0.15f)
+            p.color = if (v >= (media ?: 0.0)) Tema.azul else Tema.ABAIXO
+            c.drawRoundRect(x(b.de) + folga, minOf(y(v), base - 2 * d), x(b.ate) - folga, base, 3 * d, 3 * d, p)
+        }
+        media?.let {
+            p.color = Tema.laranja; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * d; p.pathEffect = DashPathEffect(floatArrayOf(7 * d, 5 * d), 0f)
+            c.drawLine(esq, y(it), width.toFloat(), y(it), p); p.pathEffect = null; p.style = Paint.Style.FILL
+        }
+        barras.filter { it.kmL != null }.maxByOrNull { it.kmL!! }?.takeIf { it.kmL!! > (media ?: 0.0) }?.let { b ->
+            val s = Formato.n(b.kmL); p.color = Tema.texto; p.typeface = Fontes.forte(context); val w = p.measureText(s)
+            c.drawText(s, ((x(b.de) + x(b.ate)) / 2 - w / 2).coerceIn(esq, maxOf(esq, width - w)), y(b.kmL!!) - 5 * d, p)
+        }
+    }
+}
+
+/** Leituras em linha, com a média tracejada. Usado nas viagens gravadas antes das barras. */
 class GraficoView(ctx: Context, private val pontos: List<Pair<Long, Double>>, private val media: Double?) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fontes.media(ctx) }
     init { contentDescription = "Gráfico de consumo, média ${Formato.n(media)} km por litro" }

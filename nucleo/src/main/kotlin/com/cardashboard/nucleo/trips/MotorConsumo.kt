@@ -91,7 +91,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     private fun encerrarViagem(fimMs: Long): ViagemEncerrada? {
         val t = estado.a
         estado = estado.copy(a = Trip())
-        return if (t.km >= 0.1) ViagemEncerrada(t, fimMs) else null
+        return if (t.km >= KM_MINIMO) ViagemEncerrada(t, fimMs) else null
     }
 
     /** Aplica um abastecimento. A calibração é só uma proposta; quem aceita é o motorista. */
@@ -189,5 +189,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     companion object {
         const val PAUSA_VIAGEM_MS = 30 * 60_000L
         const val FALHA_MS = 5_000L
+        /** Abaixo disso é manobra, não viagem. */
+        const val KM_MINIMO = 0.1
     }
 }

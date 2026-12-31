@@ -27,6 +27,8 @@ class MainActivity : Activity() {
     private lateinit var abas: LinearLayout
     private var atual: Tela? = null
     private val pilha = ArrayDeque<() -> Tela>()
+    /** Onde cada tela de baixo estava, para voltar ao mesmo ponto da lista. */
+    private val rolagens = ArrayDeque<Int>()
     private var aba = 0
     private val voltar = OnBackInvokedCallback { voltar() }
     private var voltarLigado = false
@@ -53,7 +55,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) { if (Central.config.conectarSozinho) ColetaService.iniciar(this, "app aberto") }
 
     fun irParaAba(i: Int) {
-        aba = i; pilha.clear()
+        aba = i; pilha.clear(); rolagens.clear()
         pilha += { when (i) { 0 -> TelaAgora(this); 1 -> TelaViagens(this); else -> TelaAjustes(this) } }
         mostrar()
         abas.removeAllViews()
@@ -65,10 +67,11 @@ class MainActivity : Activity() {
         }
     }
 
-    fun abrir(t: () -> Tela) { pilha += t; mostrar() }
-    fun voltar() { if (pilha.size > 1) { pilha.removeLast(); mostrar() } else finish() }
+    fun abrir(t: () -> Tela) { rolagens += corpo.scrollY; pilha += t; mostrar() }
+    fun voltar() { if (pilha.size > 1) { pilha.removeLast(); mostrar(); rolar(rolagens.removeLast()) } else finish() }
     /** Remonta a tela atual depois de uma mudança de dados. */
-    fun recarregar() { val y = corpo.scrollY; mostrar(); corpo.post { corpo.scrollTo(0, y) } }
+    fun recarregar() { val y = corpo.scrollY; mostrar(); rolar(y) }
+    private fun rolar(y: Int) { corpo.post { corpo.scrollTo(0, y) } }
 
     private fun mostrar() {
         val t = pilha.last()()

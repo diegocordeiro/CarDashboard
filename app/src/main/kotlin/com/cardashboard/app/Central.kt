@@ -133,7 +133,7 @@ object Central {
         r.viagem?.let { banco.salvarViagem(id, "A", it.trip, it.fimMs) }
         if (l.tMs - amostraMs >= 15_000) {
             val d = motor.estado.geral - amostraBase
-            if (d.litros > 0 && d.km > 0.01) banco.salvarAmostra(id, l.tMs, (d.km / d.litros).coerceAtMost(30.0))
+            if (d.litros > 0 || d.km > 0) banco.salvarAmostra(id, l.tMs, d)
             amostraMs = l.tMs; amostraBase = motor.estado.geral
         }
         if (r.viagem != null || l.tMs - salvoMs >= 10_000) { gravar(); salvoMs = l.tMs }
