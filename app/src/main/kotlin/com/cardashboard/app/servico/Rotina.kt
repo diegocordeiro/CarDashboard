@@ -53,6 +53,6 @@ class Rotina : JobService() {
 
         val dirigindo get() = Central.conexao == Conexao.CONECTADO && Central.painel.estado.let { it != EstadoMotor.DESLIGADO && it != EstadoMotor.SEM_DADOS }
 
-        private fun tentar(f: () -> Unit) = try { f() } catch (e: Exception) { Diario.anotar("Falha na rotina: ${e.stackTraceToString().take(1_500)}") }
+        private fun tentar(f: () -> Unit) = try { f() } catch (e: Exception) { Diario.falha("Falha na rotina", e) }
     }
 }

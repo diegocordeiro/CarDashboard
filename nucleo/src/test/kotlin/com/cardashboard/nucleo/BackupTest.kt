@@ -72,6 +72,13 @@ class BackupTest {
         for (b in listOf(ByteArray(0), "isto não é um zip".toByteArray(), outro, gerar().copyOf(40))) assertNull(espiar(b))
     }
 
+    @Test fun `RF30 sobras de um arquivo maior no fim nao atrapalham`() {
+        // Alguns apps de nuvem gravam por cima sem apagar o que havia depois.
+        val novo = gerar(notas = emptyList()); val antigo = gerar()
+        val a = abrir(novo + antigo.copyOfRange(novo.size, antigo.size))
+        assertEquals(resumo, a.resumo); assertTrue(a.notas.isEmpty())
+    }
+
     @Test fun `RF30 nada e gravado fora da pasta`() {
         for (nome in listOf("notas/../../fora.jpg", "../fora.db", "/tmp/fora.jpg", "notas/a/b.jpg", "notas/x.exe")) {
             val inteiro = gerar()

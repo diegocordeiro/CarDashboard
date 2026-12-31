@@ -22,6 +22,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
@@ -59,7 +60,7 @@ object Backup {
     /** Guarda o acesso ao arquivo escolhido. Falso se o lugar não deixar gravar nele depois. */
     fun escolher(ctx: Context, destino: Uri): Boolean {
         try { ctx.contentResolver.takePersistableUriPermission(destino, ACESSO) }
-        catch (e: SecurityException) { Diario.anotar("Backup sem acesso permanente: ${e.message}"); return false }
+        catch (e: SecurityException) { Diario.falha("Backup sem acesso permanente", e); return false }
         val c = Central.config
         c.backupDestino?.takeIf { it != "$destino" }?.let { soltar(ctx, Uri.parse(it)) }
         c.backupDestino = "$destino"
@@ -111,15 +112,14 @@ object Backup {
             val zip = File(pasta, NOME)
             val conteudo = gerar(ctx, zip, c.backupComNotas)
             if (sempre || conteudo != c.backupConteudo) {
-                // "wt" apaga o que havia: sem isso, um arquivo menor deixaria sobras do antigo no fim.
-                (ctx.contentResolver.openOutputStream(destino, "wt") ?: throw FileNotFoundException()).use { o -> zip.inputStream().use { it.copyTo(o) } }
+                saida(ctx, destino).use { o -> zip.inputStream().use { it.copyTo(o) } }
                 c.backupConteudo = conteudo; c.backupBytes = zip.length()
                 Diario.anotar("Backup feito: ${zip.length() / 1024} KB")
             }
             c.backupMs = System.currentTimeMillis()
             null
         } catch (e: Exception) {
-            Diario.anotar("Falha no backup: ${e.stackTraceToString().take(1_500)}")
+            Diario.falha("Falha no backup", e)
             if (e is FileNotFoundException || e is SecurityException) "O arquivo do backup não foi encontrado. Escolha o lugar de novo."
             else "Não consegui gravar o backup. Confira o espaço livre no celular e no Google Drive."
         } finally { pasta.deleteRecursively(); trabalhando = false }
@@ -127,6 +127,12 @@ object Backup {
         if (erro == null) { c.backupDesdeMs = System.currentTimeMillis(); c.backupAvisado = false; Avisador.tirarBackup(ctx) }
         Central.avisarMudanca()
         return erro
+    }
+
+    /** "wt" apaga o que havia. Alguns apps só aceitam "w" e podem deixar sobras do antigo no fim, que a restauração ignora. */
+    private fun saida(ctx: Context, destino: Uri): OutputStream {
+        fun abrir(modo: String) = ctx.contentResolver.openOutputStream(destino, modo) ?: throw FileNotFoundException()
+        return try { abrir("wt") } catch (_: IllegalArgumentException) { abrir("w") } catch (_: UnsupportedOperationException) { abrir("w") }
     }
 
     /** Monta o zip e devolve a impressão digital do conteúdo, sem a data. */

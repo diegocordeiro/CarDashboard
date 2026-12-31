@@ -210,7 +210,7 @@ fun Context.secoes(nomes: List<String>, atual: Int, acao: (Int) -> Unit) = linha
 
 fun Context.pilula(s: String, ativa: Boolean, fundo: Int = Tema.BOTAO, borda: Int = Tema.suave, acao: () -> Unit) = texto(s, 17f, if (ativa) Tema.texto else Tema.CLARO, true).apply {
     background = RippleDrawable(ColorStateList.valueOf(0x30FFFFFF), forma(context, if (ativa) fundo else Tema.fundo, 24, if (ativa) borda else Tema.BOTAO), null)
-    gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(14), 0, dp(14), 0); maxLines = 1; isClickable = true; isFocusable = true; isSelected = ativa; setOnClickListener { acao() }
+    gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(12), 0, dp(12), 0); maxLines = 1; isClickable = true; isFocusable = true; isSelected = ativa; setOnClickListener { acao() }
 }
 
 /** Sugestões que rolam para o lado, até a borda da tela. */

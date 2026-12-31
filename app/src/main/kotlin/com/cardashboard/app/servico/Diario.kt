@@ -27,6 +27,9 @@ object Diario {
         anotar("App iniciado, versão ${versao(ctx)}")
     }
 
+    /** Uma falha com o começo do caminho no código. O endereço de um arquivo na nuvem não interessa ao diagnóstico. */
+    fun falha(oque: String, e: Exception) = anotar("$oque: " + e.stackTraceToString().lines().take(12).joinToString("\n").replace(Regex("content://\\S+"), "content://…"))
+
     fun anotar(texto: String) { fila.execute { try { gravar(texto) } catch (_: Exception) { } } }
 
     @Synchronized private fun gravar(texto: String) {

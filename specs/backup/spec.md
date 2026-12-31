@@ -9,6 +9,7 @@ Atende RF-30 e RNF-09. O pedido do dono do projeto é um backup como o do WhatsA
 - O motorista escolhe uma vez onde guardar, no seletor de arquivos do Android, e aponta para o Google Drive. O app recebe acesso só a esse arquivo.
 - Daí em diante, o app grava sempre no mesmo arquivo, `CarDashboard-backup.zip`. Quem envia para a nuvem é o app do Google Drive, com a conta e as regras de dados móveis dele.
 - O CarDashboard continua sem permissão de internet.
+- Se o arquivo escolhido já tiver um backup, o app pergunta se é para restaurar ou gravar por cima. Um app recém-instalado, ainda vazio, apagaria o histórico antigo.
 - Outros apps de nuvem do seletor também servem. Se o lugar escolhido for o próprio celular, o app avisa que isso não protege contra perda do aparelho.
 
 ## Quando
@@ -42,9 +43,12 @@ Ficam de fora o registro de diagnóstico e o serviço que ainda está sendo pree
 
 - Um arquivo inválido, incompleto ou de uma versão mais nova do app nunca toca nos dados do celular.
 - Um backup de versão antiga é atualizado ao abrir, como em uma atualização do app.
-- **Voltar aos dados de antes** desfaz a última restauração.
+- **Voltar aos dados de antes** desfaz a última restauração. O automático fica desligado, para esses dados não irem por cima do arquivo restaurado.
+- Com o motor ligado, o app não restaura: a viagem em andamento ficaria pela metade.
+- Se o app fechar no meio da troca, ela termina na próxima abertura.
 
 ## Limites
 
 - O arquivo não tem senha: quem entra no seu Google Drive consegue abrir.
+- Dois celulares gravando no mesmo arquivo apagam o backup um do outro.
 - Com o app do Drive removido ou a conta trocada, o motorista precisa escolher o arquivo de novo.
