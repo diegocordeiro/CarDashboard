@@ -42,4 +42,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 // Sem bibliotecas externas: o app usa só a API do Android.
-dependencies { implementation(project(":nucleo")) }
+dependencies {
+    implementation(project(":nucleo"))
+    testImplementation("junit:junit:4.13.2") // só nos testes, como no nucleo
+}
