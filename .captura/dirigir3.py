@@ -12,15 +12,15 @@ def a1(): prova('imagens','1'); foto('1-imagens',620)
 def a2(): prova('imagens','2'); foto('2-estados',640)
 def a3(): prova('cartao'); time.sleep(12)
 def a4():
-    prova('widget'); foto('3-widget',420); adb('shell','input tap 420 200'); time.sleep(2); foto('4-widget-toque',300)
+    prova('widget'); foto('3-widget',420); adb('shell','input tap 420 200'); time.sleep(2); pass
     x=[b for t,b in nos() if t.startswith('Temperatura do ar')]; relato.append(f'botoes do ar no widget: {x}')
     if x: b=x[0]; adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(2); foto('5-widget-ar',300)
 def a5():
-    adb('shell','am','force-stop',P); abrir(); time.sleep(1); foto('6-agora',420); relato.append(' | '.join(textos())); adb('shell','input swipe 540 1900 540 700 300'); time.sleep(1); foto('7-agora-fim',300)
+    adb('shell','am','force-stop',P); abrir(); time.sleep(1); foto('6-agora',420); relato.append(' | '.join(textos())); adb('shell','input swipe 540 1900 540 700 300'); time.sleep(1)
     tocar('Zerar',0); time.sleep(1); relato.append('zerar: '+' | '.join(textos())[:200]); tocar('Desfazer'); time.sleep(1); tocar('DESFAZER') if any(t=='DESFAZER' for t in textos()) else None
 def a6():
     tocar('Ajustes'); adb('shell','input swipe 540 1900 540 700 300'); time.sleep(1); tocar('Simular um carro'); time.sleep(40); b=(180,2400); adb('shell','input tap 180 2380'); time.sleep(2); foto('8-simulacao',380)
-for f in (a1,a2,a3,a4,a5,a6): seguro(f)
+for f in (a4,a5,a6): seguro(f)
 relato.append(adb('logcat','-d','-s','PROVA:I').replace('\r','')[-9000:])
 relato.append('FATAL: '+'\n'.join(adb('logcat','-d','-b','crash').splitlines()[:30]))
 open('.captura/fotos/relato.txt','w').write('\n'.join(relato)); print('\n'.join(relato))
