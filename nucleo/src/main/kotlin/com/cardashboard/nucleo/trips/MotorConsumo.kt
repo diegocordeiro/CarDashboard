@@ -29,9 +29,11 @@ data class EstadoCarro(
     val confiancaEtanol: ConfiancaEtanol = ConfiancaEtanol.A_CONFIRMAR,
     val etanolLidoPct: Double? = null,
     val conferenciaEtanol: ConferenciaEtanol? = null,
+    /** Tudo que o app já mediu. Ao contrário do geral, nenhum botão zera. */
+    val rodado: Trip = geral,
 )
 
-data class ConferenciaEtanol(val carroAntes: Double, val estimadoAntes: Double, val kmGeral: Double)
+data class ConferenciaEtanol(val carroAntes: Double, val estimadoAntes: Double, val kmRodado: Double)
 
 data class ViagemEncerrada(val trip: Trip, val fimMs: Long)
 
@@ -85,7 +87,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
         val litros = (vz0 + vazao) / 2 * horas
         janela.somar(l.tMs, km, litros)
         val d = Trip(km, litros, litros * estado.tanque.precoL)
-        estado = estado.copy(a = estado.a + d, b = estado.b + d, geral = estado.geral + d, tanque = estado.tanque.consumir(litros))
+        estado = estado.copy(a = estado.a + d, b = estado.b + d, geral = estado.geral + d, rodado = estado.rodado + d, tanque = estado.tanque.consumir(litros))
     }
 
     private fun encerrarViagem(fimMs: Long): ViagemEncerrada? {
@@ -102,7 +104,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
         val proposta = if (a.encheu && antes.temReferencia && antes.b.litros >= 5) {
             (carro.calibracao * bomba / antes.b.litros).takeIf { it in 0.6..1.6 }
         } else null
-        val conferencia = antes.etanolLidoPct?.let { ConferenciaEtanol(it, antes.tanque.etanolFracao * 100, antes.geral.km) }
+        val conferencia = antes.etanolLidoPct?.let { ConferenciaEtanol(it, antes.tanque.etanolFracao * 100, antes.rodado.km) }
         estado = antes.copy(
             tanque = antes.tanque.abastecer(a, carro.tanqueL),
             b = if (a.encheu) Trip(inicioMs = a.tMs) else antes.b,
@@ -117,16 +119,23 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     /** Desfaz o último abastecimento, mantendo o que foi rodado depois dele. [novo] o substitui. */
     fun corrigirAbastecimento(antes: EstadoCarro, novo: Abastecimento?): AbastecimentoProcessado? {
         val agora = estado
-        val depois = agora.geral - antes.geral
+        val depois = rodadoDesde(antes)
         estado = antes
         val r = novo?.let { abastecer(it) }
         estado = estado.copy(
-            a = agora.a, geral = agora.geral, b = estado.b + depois,
+            a = agora.a, geral = agora.geral, rodado = agora.rodado, b = estado.b + depois,
             tanque = estado.tanque.consumir(depois.litros),
             ultimoMotorMs = agora.ultimoMotorMs, etanolLidoPct = agora.etanolLidoPct, confiancaEtanol = agora.confiancaEtanol,
         )
         atualizarPainel()
         return r
+    }
+
+    /** O trip B só entra para estados gravados antes do contador [EstadoCarro.rodado], em que ele começa igual ao geral. */
+    private fun rodadoDesde(antes: EstadoCarro): Trip {
+        val total = estado.rodado - antes.rodado
+        val peloB = if (estado.b.inicioMs != antes.b.inicioMs) estado.b else estado.b - antes.b
+        return if (peloB.km > total.km) peloB else total
     }
 
     fun zerar(tipo: TipoTrip, tMs: Long): Trip {
@@ -167,7 +176,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     private fun conferirEtanol() {
         val c = estado.conferenciaEtanol ?: return
         val lido = estado.etanolLidoPct ?: return
-        if (estado.geral.km - c.kmGeral < 10) return
+        if (estado.rodado.km - c.kmRodado < 10) return
         estado = estado.copy(
             confiancaEtanol = AvaliadorEtanol.avaliar(estado.confiancaEtanol, c.carroAntes, lido, c.estimadoAntes, estado.tanque.etanolFracao * 100),
             conferenciaEtanol = null,
