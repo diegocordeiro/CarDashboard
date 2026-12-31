@@ -82,7 +82,17 @@ open class ProvaActivity : Activity() {
         val c3 = carro("em curso"); posto(c3, z + 2 * h); for (i in 1..200) b.salvarAmostra(c3, z + h + i * h / 100, Trip(1.0, 0.1))
         velho(c3, Trip(200.0, 20.0, 60.0, z + h), Trip(100.0, 10.0, 60.0, z + 2 * h), Trip(200.0, 20.0, 60.0, 0), 6.0)
         b.estado(c3)!!.let { diz("3: a=${it.a.kmSemPreco} (100) b=${it.b.kmSemPreco} (0) total=${it.geral.kmSemPreco} (100)") }
-        listOf(c1, c2, c3).forEach(b::excluirCarro)
+        // Versão 1: a viagem cortada só tem leituras sem km; primeiro abastecimento parcial.
+        val c4 = carro("versao 1"); posto(c4, z + 2 * h); b.salvarViagem(c4, "A", Trip(200.0, 20.0, 55.55, z + h), z + 3 * h); b.salvarViagem(c4, "A", Trip(200.0, 20.0, 111.1, z + 9 * h), z + 11 * h)
+        b.writableDatabase.execSQL("UPDATE abastecimento SET preco=5.555 WHERE carro=$c4"); for (i in 1..200) b.writableDatabase.execSQL("INSERT INTO amostra(carro,t,kml) VALUES($c4,${z + h + i * h / 100},10)")
+        velho(c4, Trip(), Trip(400.0, 40.0, 166.65, 0), Trip(400.0, 40.0, 166.65, 0), 5.555)
+        b.estado(c4)!!.let { diz("4: b=${it.b.kmSemPreco} total=${it.geral.kmSemPreco} (100) R\$/km=${it.geral.custoPorKm} (0.5555) viagens " + b.viagens(c4, "A").joinToString { v -> "${v.trip.kmSemPreco}/${v.trip.custoPorKm}" } + " (0, 100/0.5555)") }
+        // Abastecimento excluído e registrado de novo depois de 100 km com preço.
+        val c5 = carro("excluido"); b.salvarViagem(c5, "A", Trip(300.0, 30.0, 0.0, z), z + 2 * h); b.salvarViagem(c5, "A", Trip(100.0, 10.0, 55.55, z + 5 * h), z + 6 * h); posto(c5, z + 8 * h)
+        b.salvarViagem(c5, "B", Trip(400.0, 40.0, 55.55, 0), z + 8 * h); b.salvarViagem(c5, "A", Trip(300.0, 30.0, 166.65, z + 9 * h), z + 12 * h)
+        velho(c5, Trip(), Trip(300.0, 30.0, 166.65, z + 8 * h), Trip(700.0, 70.0, 222.2, 0), 5.555)
+        b.estado(c5)!!.let { diz("5: b=${it.b.kmSemPreco} (0) total=${it.geral.kmSemPreco} (300) R\$/km=${it.geral.custoPorKm} (0.5555) tanque=${b.viagens(c5, "B")[0].trip.custoPorKm} (0.5555) viagens " + b.viagens(c5, "A").joinToString { v -> "${v.trip.kmSemPreco}" } + " (0, 0, 300)") }
+        listOf(c1, c2, c3, c4, c5).forEach(b::excluirCarro)
         java.io.File(filesDir, "banco.txt").writeText(out.toString()); b.close(); setContentView(TextView(this).apply { text = "banco" })
     }
     private lateinit var host: AppWidgetHost // em campo: o sistema só guarda uma referência fraca
