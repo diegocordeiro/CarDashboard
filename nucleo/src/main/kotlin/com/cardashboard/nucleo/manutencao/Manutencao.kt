@@ -59,7 +59,7 @@ object Manutencao {
         plano.dia == hoje -> plano.hodometroKm + novoKm - antesKm
         novoKm < plano.hodometroKm + rodouKm * (1 - FOLGA_MEDIDA) -> novoKm - rodouKm
         else -> null
-    }?.let { plano.copy(hodometroKm = it.coerceAtLeast(0.0)) }
+    }?.let { plano.copy(hodometroKm = floor(it.coerceAtLeast(0.0) + 1e-6)) }
 
     /** Motivo para o motorista conferir o hodômetro digitado, ou nulo se está coerente. */
     fun conferir(novo: Servico, outros: List<Servico>, agoraKm: Double?, hoje: LocalDate): String? {

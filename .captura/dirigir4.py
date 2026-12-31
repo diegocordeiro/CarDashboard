@@ -30,7 +30,7 @@ def ir(s,exato=False):
     if b: bater(b)
 def aba(n): bater(achar(n,exato=True) or achar(n))
 def seguro(f):
-    try: diz(f'--- {f.__name__}'); f()
+    try: diz(f'--- {f.__name__}'); sh('cmd statusbar collapse'); f()
     except Exception as e: diz(f'ERRO {f.__name__}: {e!r} | '+' | '.join(textos())[:500])
 def prova(o,p=''): sh('am','force-stop',P); time.sleep(1); sh(f'am start -W -n {P}/com.cardashboard.app.ProvaActivity --es o {o} --es p "{p}"'); time.sleep(4)
 def puxar(n):
@@ -159,7 +159,7 @@ def meio_ruim():
 def aviso_no_meio():
     abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); digitar('Mão de obra','123'); fechar(); diz(sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); foto('6a-aviso',300)
     bater(achar('Revisão em')); time.sleep(3); diz('tocou no aviso: '+' | '.join(textos())[:200]); bater(achar('Registrar serviço')); time.sleep(1); foto('6b-continua',300); diz(' | '.join(textos()))
-    bater(achar('Adicionar peça')); digitar('Peça','Velas'); fechar(); sh(f'am start -W -n {P}/com.cardashboard.app.ProvaActivity --es o passou'); time.sleep(3); sh(f'cmd jobscheduler run -f {P} 1'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); diz('segundo aviso: '+' | '.join(textos())[:500])
+    bater(achar('Adicionar peça')); digitar('Peça','Velas'); fechar(); sh(f'am start -W -n {P}/com.cardashboard.app.ProvaActivity --es o passou'); time.sleep(3); diz(sh(f'run-as {P} tail -n 3 files/diario.txt')); diz(sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(6); diz(sh(f'run-as {P} tail -n 3 files/diario.txt')); sh('cmd statusbar expand-notifications'); time.sleep(2); diz('segundo aviso: '+' | '.join(textos())[170:700])
     b=achar('Registrar',exato=True)
     if b: bater(b)
     else: bater(achar('Revisão'))
@@ -185,11 +185,11 @@ def sem_ultima():
     bater(achar('Hodômetro:')); digitar('No painel do carro','68960'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1); diz('confere: '+' | '.join(textos())[-250:]); confirmar('Salvar assim'); time.sleep(1); foto('7a-corrigido',300); diz('corrigido: '+' | '.join(textos())[:400])
     bater(achar('Mudar')); foto('7b-plano',300); diz(' | '.join(textos())); digitar('Hodômetro nesse dia','90000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1); diz('ainda na tela: '+' | '.join(textos())[:60]); digitar('Hodômetro nesse dia','68000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1.5); diz('começo em 68.000: '+' | '.join(textos())[:300]); tabelas('i1.db','plano','hodometro')
 def so_a_data():
-    semear(); abrir(); aba('Manutenção'); aba('Serviços'); bater(achar('14/11')); bater(achar('Data: ')); time.sleep(1.5); bater(achar('Previous month')); time.sleep(1); x=[b for t,b in nos() if t.startswith('14 ')]; bater(x[0]); confirmar('OK'); foto('7c-so-a-data',300); diz(' | '.join(textos()))
+    semear(); abrir(); aba('Manutenção'); aba('Serviços'); bater(achar('14/11')); bater(achar('14/11/2026')); time.sleep(1.5); bater(achar('Previous month')); time.sleep(1); x=[b for t,b in nos() if t.startswith('14 ')]; bater(x[0]); confirmar('OK'); foto('7c-so-a-data',300); diz(' | '.join(textos()))
     bater(achar('Salvar correção')); time.sleep(1.5); diz(' | '.join(textos())[-300:]); confirmar('Salvar assim','OK') if achar('Salvar assim') or achar('SALVAR ASSIM') else None; tabelas('i2.db','servico','hodometro')
 def acima():
     """Serviço de ontem com mais km que o calculado."""
-    semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Data: ')); time.sleep(1.5); x=[b for t,b in nos() if t.startswith('16 ')]; bater(x[0]); confirmar('OK'); digitar('Hodômetro','69400'); fechar(); digitar('Mão de obra','100'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); foto('7d-acima',300); diz(' | '.join(textos())[-350:]); confirmar('Salvar assim'); time.sleep(1.5); diz(' | '.join(textos())[:400]); tabelas('i3.db','hodometro')
+    semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('17/07/2027')); time.sleep(1.5); x=[b for t,b in nos() if t.startswith('16 ')]; bater(x[0]); confirmar('OK'); digitar('Hodômetro','69400'); fechar(); digitar('Mão de obra','100'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); foto('7d-acima',300); diz(' | '.join(textos())[-350:]); confirmar('Salvar assim'); time.sleep(1.5); diz(' | '.join(textos())[:400]); tabelas('i3.db','hodometro')
 def migrar():
     """O banco da versão que o motorista usa hoje, sem as tabelas novas."""
     x=puxar('j1.db'); y=sqlite3.connect('j3.db'); x.backup(y)
