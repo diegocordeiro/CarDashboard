@@ -41,8 +41,14 @@ data class TanqueUsado(val viagem: ViagemSalva, val abastecimentos: List<Abastec
     val combustivel: Combustivel? = tipos.singleOrNull()
     val nome: String = if (tipos.isEmpty()) "Tanque" else tipos.joinToString(" e ") { it.porExtenso }.replaceFirstChar { it.uppercase() }
 
-    /** Quem só completou o tanque ainda roda, na maior parte, com o combustível anterior. */
-    fun representa(capacidadeL: Double?): Boolean = combustivel != null && (capacidadeL == null || abastecimentos.sumOf { it.litros } >= capacidadeL / 2)
+    /**
+     * Diz se o tanque vale como medida do combustível. O tanque cheio que o abriu precisa ter ao menos meia capacidade,
+     * senão a maior parte rodou com o anterior. Sem esse abastecimento, os primeiros km não têm preço nem combustível conhecido.
+     */
+    fun representa(capacidadeL: Double?): Boolean {
+        val abertura = abastecimentos.lastOrNull { it.encheu && it.tMs == viagem.trip.inicioMs } ?: return false
+        return combustivel != null && capacidadeL != null && abertura.litros >= capacidadeL / 2
+    }
 }
 
 data class CustoCombustivel(val combustivel: Combustivel, val por100Km: Double)
@@ -51,7 +57,8 @@ val Combustivel.porExtenso: String get() = if (this == Combustivel.PREMIUM) "gas
 
 /** Regras da tela Viagens (RF-14, RF-17 e RF-19). */
 object Historico {
-    private const val MARGEM_PCT = 5
+    /** Com folga para o arredondamento do Double em exatos 5%. */
+    private const val MARGEM_PCT = 5 - 1e-9
     private const val MAXIMO_BARRAS = 15
     private const val MAXIMO_KML = 30.0
     private val LARGURAS = listOf(1, 2, 3, 5, 10, 15, 30, 60)
@@ -81,9 +88,9 @@ object Historico {
         val media = tanque?.mediaKmL ?: return null
         // No começo do tanque, a viagem seria comparada com ela mesma.
         if (tanque.litros - viagem.litros < 1) return null
-        val dif = ((kmL / media - 1) * 100).roundToInt()
+        val dif = (kmL / media - 1) * 100
         val a = when { dif >= MARGEM_PCT -> Avaliacao.ECONOMICA; dif <= -MARGEM_PCT -> Avaliacao.GASTOU_MAIS; else -> Avaliacao.NA_MEDIA }
-        return Comparacao(a, dif, media)
+        return Comparacao(a, dif.roundToInt(), media)
     }
 
     /** Km totais por litros totais em cada trecho (RF-06). Nulo quando as amostras não têm esses dados. */

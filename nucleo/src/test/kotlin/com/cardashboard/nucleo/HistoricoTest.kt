@@ -70,8 +70,7 @@ class HistoricoTest {
         val tanque = Trip(1000.0, 100.0)
         fun av(kmL: Double) = Historico.comparar(Trip(kmL, 1.0), tanque)!!
         assertEquals(Avaliacao.ECONOMICA, av(10.5).avaliacao); assertEquals(5, av(10.5).diferencaPct)
-        assertEquals(Avaliacao.NA_MEDIA, av(10.4).avaliacao)
-        assertEquals(Avaliacao.NA_MEDIA, av(9.6).avaliacao)
+        for (x in listOf(10.46, 10.4, 9.6, 9.54)) assertEquals("$x", Avaliacao.NA_MEDIA, av(x).avaliacao) // menos de 5%, mesmo quando arredonda para 5
         assertEquals(Avaliacao.GASTOU_MAIS, av(9.5).avaliacao); assertEquals(-5, av(9.5).diferencaPct)
         assertEquals(10.0, av(9.5).mediaTanqueKmL, 1e-9)
     }
@@ -161,12 +160,22 @@ class HistoricoTest {
     }
 
     @Test fun `RF17 fica fora da comparacao o tanque que nao representa o combustivel`() {
-        fun fuels(vararg p: Abastecimento, tanque: Trip = eta.trip) = Historico.custos(Historico.tanques(listOf(eta.copy(trip = tanque)), emUso, p.toList(), ms(31, 9, 0)), 58.0)
+        fun fuels(vararg p: Abastecimento, tanque: Trip = eta.trip, capacidade: Double? = 58.0) = Historico.custos(Historico.tanques(listOf(eta.copy(trip = tanque)), emUso, p.toList(), ms(31, 9, 0)), capacidade)
         assertEquals(1, fuels(posto(6, 44.0, ETANOL, 3.99)).size)
         assertEquals(0, fuels(posto(6, 12.0, ETANOL, 3.99)).size) // só completou: a maior parte é de outro tanque
+        assertEquals(0, fuels(posto(6, 12.0, ETANOL, 3.99), posto(8, 20.0, ETANOL, 3.99, false)).size) // parciais não mudam o que havia no começo
+        assertEquals(0, fuels(posto(6, 44.0, ETANOL, 3.99), capacidade = null).size) // sem capacidade não dá para saber
         assertEquals(0, fuels(posto(6, 44.0, ETANOL, 3.99), posto(8, 20.0, GASOLINA, 6.19, false)).size)
         assertEquals(0, fuels().size)
-        assertEquals(0, fuels(posto(6, 44.0, ETANOL, 3.99), tanque = Trip(352.0, 47.5, 0.0, 1)).size) // sem preço
+        assertEquals(0, fuels(posto(6, 44.0, ETANOL, 3.99), tanque = eta.trip.copy(custo = 0.0)).size) // sem preço
+    }
+
+    @Test fun `RF17 tanque que comecou sem preco nao entra na comparacao`() {
+        // 300 km antes do primeiro abastecimento, sem preço, e 200 km depois de um parcial: o custo por km sairia menor que o real.
+        val t = ViagemSalva(1, ms(15, 12, 0), Trip(500.0, 60.0, 80.0, 0))
+        val x = Historico.tanques(listOf(t), emUso, listOf(posto(10, 30.0, ETANOL, 4.0, false)), ms(31, 9, 0))
+        assertEquals(0, Historico.custos(x, 55.0).size)
+        assertNull(Historico.compararTanque(x[1], x, 55.0))
     }
 
     @Test fun `RF19 compara o tanque com os outros do mesmo combustivel`() {

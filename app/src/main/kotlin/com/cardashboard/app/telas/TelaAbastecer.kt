@@ -14,6 +14,7 @@ import com.cardashboard.nucleo.trips.AbastecimentoProcessado
 
 /** Novo abastecimento ou, com [corrigir], ajuste do último (RF-14). */
 class TelaAbastecer(t: MainActivity, private val corrigir: AbastecimentoSalvo?) : Tela(t) {
+    override val temCampos = true
     private val base = corrigir?.dados
     private var tipo = base?.combustivel ?: Combustivel.GASOLINA
     private val litros = t.campo("Litros", base?.let { Formato.n(it.litros, 2).replace(".", "") } ?: "")
@@ -50,7 +51,7 @@ class TelaAbastecer(t: MainActivity, private val corrigir: AbastecimentoSalvo?) 
                 cheio(efeito)
                 cheio(botao(if (corrigir == null) "Salvar abastecimento" else "Salvar correção", true) { salvar() })
                 if (corrigir != null) cheio(botao("Excluir abastecimento") {
-                    avisar("Excluir abastecimento?", "O trip B volta a contar desde o tanque anterior.", "Excluir", "Cancelar") { Central.corrigirAbastecimento(corrigir, null); voltar() }
+                    avisar("Excluir abastecimento?", "O trip B volta a contar desde o tanque anterior, e o que você rodou depois é recalculado com o preço e a mistura de antes.", "Excluir", "Cancelar") { Central.corrigirAbastecimento(corrigir, null); voltar() }
                 })
             }.also { pintar() }
         }
@@ -75,7 +76,7 @@ class TelaAbastecer(t: MainActivity, private val corrigir: AbastecimentoSalvo?) 
             encheu && Central.carro.tanqueL == null -> "Informe a capacidade do tanque em Ajustes para calcular a sobra e a autonomia. Ao salvar, o trip B começa do zero."
             encheu -> "Ao salvar, o trip B vai para o histórico e começa do zero."
             else -> "O trip B continua contando, porque o tanque não foi cheio."
-        }
+        } + if (corrigir != null) " O que você rodou desde este abastecimento é recalculado com os dados certos." else ""
     }
 
     private fun salvar() {
