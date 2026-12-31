@@ -14,7 +14,7 @@
 | RF-13 Widget | `app/carro` | No celular. No carro, só quando o Android Auto aceitar widgets |
 | RF-14 Abastecimento | `nucleo/trips`, `app/telas` | Regra testada. Só o último pode ser corrigido ou excluído |
 | RF-15 a RF-18 Mistura, calibração, custo e autonomia | `nucleo` | Testado |
-| RF-19 Histórico | `app/dados`, `app/telas` | Em uso |
+| RF-19 Histórico | `nucleo/trips/Historico.kt`, `app/dados`, `app/telas` | Regras testadas; telas a confirmar no celular ([spec](telas/spec.md)) |
 | RF-20 Etanol na gasolina | `nucleo/calculo`, `app/dados` | Testado |
 | RF-21 Vários carros | `nucleo/trips`, `app/dados` | Regra testada |
 | RNF-01, 02, 07, 08 Precisão, ritmo e bateria | | A medir |
@@ -27,5 +27,6 @@
 - Só Bluetooth clássico. Leitores BLE não funcionam.
 - O custo começa a contar depois do primeiro abastecimento registrado, quando o app conhece o preço.
 - O etanol do posto tem um pouco de água, que a fórmula ignora. Um tanque só de etanol pode pedir calibração diferente de um só de gasolina.
-- A última viagem entra no histórico quando a próxima começa.
+- A última viagem só é gravada no histórico quando a próxima começa. A tela Viagens já a mostra antes disso.
+- Viagens gravadas antes das barras continuam com o gráfico em linha.
 - Os dados ficam só no celular, sem backup.
