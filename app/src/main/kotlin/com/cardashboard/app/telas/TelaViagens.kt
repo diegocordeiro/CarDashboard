@@ -74,7 +74,7 @@ class TelaViagens(t: MainActivity) : Tela(t) {
                 peso(texto(Historico.nomeDoMes(mes, esteMes), 20f, forte = true).apply { gravity = Gravity.CENTER; isAccessibilityHeading = true })
                 addView(seta("›", "Próximo mês", mes < esteMes) { mesEscolhido = mes.plusMonths(1).takeIf { it < esteMes }; recarregar() })
             })
-            cheio(linha { listOf(gasto, km, media).forEach { peso(it.apply { (this as LinearLayout).gravity = Gravity.CENTER_HORIZONTAL }) } })
+            cheio(linha { listOf(gasto, km, media).forEach { alinhar(it, Gravity.CENTER_HORIZONTAL); peso(it) } })
         })
 
         val sub = texto("", 16f, Tema.CLARO); val kmL = texto("", 26f, forte = true)
@@ -206,7 +206,7 @@ class TelaViagens(t: MainActivity) : Tela(t) {
         linha(12) {
             background = tocavel(null); setPadding(dp(16), dp(14), dp(16), dp(14)); isClickable = true; isFocusable = true; setOnClickListener { acao() }
             peso(coluna(4) { addView(texto(titulo, 18f, forte = true)); addView(texto(sub, 16f, Tema.suave)) })
-            addView(coluna(4) { gravity = Gravity.END; addView(texto("", 26f, forte = true).apply { text = comUnidade(Formato.n(kmL), "km/L") }); nota?.let { addView(texto(it, 16f, cor, forte)) } })
+            addView(coluna(4) { addView(texto("", 26f, forte = true).apply { text = comUnidade(Formato.n(kmL), "km/L") }); nota?.let { addView(texto(it, 16f, cor, forte)) }; alinhar(this, Gravity.END) })
         }
     }
 
@@ -215,6 +215,8 @@ class TelaViagens(t: MainActivity) : Tela(t) {
     }
 
     private fun seta(s: String, descricao: String, ativa: Boolean, acao: () -> Unit) = tela.botaoSeta(s, descricao, Tema.LINHA, acao).apply { isEnabled = ativa; alpha = if (ativa) 1f else 0.35f }
+    /** Em uma coluna, cada texto ocupa a largura toda; quem alinha é o próprio texto. */
+    private fun alinhar(v: View, lado: Int) { val g = v as ViewGroup; for (i in 0 until g.childCount) (g.getChildAt(i) as TextView).gravity = lado }
     private fun por(v: View, s: String) { ((v as ViewGroup).getChildAt(0) as TextView).text = s }
     private fun resumo(antes: String?, t: Trip) = listOfNotNull(antes, "${Formato.curto(t.km)} km", if (t.custo > 0) Formato.reais(t.custo) else null).joinToString(" · ")
 
