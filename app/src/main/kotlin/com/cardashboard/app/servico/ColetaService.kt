@@ -192,7 +192,7 @@ class ColetaService : Service() {
 
         override fun leitura(l: Leitura): Boolean {
             if (!ativo) return false
-            Central.processar(l)
+            Central.processar(l, simulando)
             if (agora() - telaMs > 3_000) { telaMs = agora(); atualizarFora() }
             if (simulando) Thread.sleep(250)
             return Central.painel.estado.let { it != EstadoMotor.DESLIGADO && it != EstadoMotor.SEM_DADOS }

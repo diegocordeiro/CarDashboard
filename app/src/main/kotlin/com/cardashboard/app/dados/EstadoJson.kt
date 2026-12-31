@@ -14,8 +14,13 @@ object EstadoJson {
         put("tanque", JSONObject().apply { putOpt("litros", e.tanque.litros); put("etanol", e.tanque.etanolFracao); put("preco", e.tanque.precoL) })
         putOpt("motor", e.ultimoMotorMs); put("referencia", e.temReferencia); put("parciais", e.parciaisL)
         put("confianca", e.confiancaEtanol.name); putOpt("etanolLido", e.etanolLidoPct)
+<<<<<<< HEAD
         e.medido?.let { put("medido", JSONObject().put("bruto", it.brutoL).put("ar", it.ar).put("direto", it.diretoL)) }
         putOpt("referenciaBruto", e.referenciaBrutoL)
+=======
+        e.medido?.let { put("medido", JSONObject().put("litros", it.litros).put("bruto", it.brutoL).put("ar", it.ar).put("direto", it.diretoL)) }
+        putOpt("referenciaBruto", e.referenciaBrutoL); put("etanolManual", e.etanolManual)
+>>>>>>> trips/correcoes
         e.conferenciaEtanol?.let { put("conferencia", JSONObject().put("carro", it.carroAntes).put("estimado", it.estimadoAntes).put("km", it.kmRodado)) }
     }.toString()
 
@@ -26,7 +31,12 @@ object EstadoJson {
             a = trip(getJSONObject("a")), b = trip(getJSONObject("b")), geral = geral,
             // Estados gravados por versões antigas não têm os contadores.
             rodado = optJSONObject("rodado")?.let(::trip) ?: geral,
+<<<<<<< HEAD
             medido = optJSONObject("medido")?.let { Medido(it.getDouble("bruto"), it.getDouble("ar"), it.getDouble("direto")) },
+=======
+            etanolManual = optBoolean("etanolManual"),
+            medido = optJSONObject("medido")?.takeIf { it.has("litros") }?.let { Medido(it.getDouble("litros"), it.getDouble("bruto"), it.getDouble("ar"), it.getDouble("direto")) },
+>>>>>>> trips/correcoes
             referenciaBrutoL = numero("referenciaBruto"),
             tanque = Tanque(t.numero("litros"), t.getDouble("etanol"), t.getDouble("preco")),
             ultimoMotorMs = if (has("motor")) getLong("motor") else null,
