@@ -294,11 +294,7 @@ class MotorTest {
             "combustivel" to certo.copy(combustivel = Combustivel.GASOLINA, etanolPct = 32.0),
             "tudo" to Abastecimento(15 * min, 30.0, Combustivel.GASOLINA, 6.19, false, 32.0),
         )
-<<<<<<< HEAD
-        for ((nome, errado) in erros) for (zerado in listOf(null, TipoTrip.GERAL, TipoTrip.A)) {
-=======
         for ((nome, errado) in erros) for (zerado in listOf(null) + TipoTrip.entries) {
->>>>>>> trips/correcoes
             fun novo() = MotorConsumo(carro, EstadoCarro(b = Trip(300.0, 35.0, 200.0), geral = Trip(900.0, 100.0, 600.0), tanque = Tanque(20.0, 0.32, 6.0)))
             val x = novo(); val esperado = x.semana(certo, zerado)
             val z = novo(); for (i in 0..600) z.processar(l(1000 + i * 1000L)); val antes = z.estado // o que o banco guarda ao abastecer
@@ -310,13 +306,6 @@ class MotorTest {
             iguais("$caso rodado", x.estado.rodado, m.estado.rodado)
             assertEquals(caso, x.painel.litrosTanque!!, m.painel.litrosTanque!!, 1e-6)
             assertEquals(caso, x.estado.medido!!.brutoL, m.estado.medido!!.brutoL, 1e-6)
-<<<<<<< HEAD
-            // Zerar o A no meio apaga um pedaço da viagem; o resto dela não tem como ser separado.
-            if (zerado != TipoTrip.A) esperado.zip(finais).forEach { (e, f) -> iguais("$caso viagem ${e.id}", e.trip, f.trip) }
-        }
-    }
-
-=======
             assertEquals(caso, esperado.size, finais.size)
             esperado.zip(finais).forEach { (e, f) -> iguais("$caso viagem ${e.id}", e.trip, f.trip) }
         }
@@ -410,7 +399,6 @@ class MotorTest {
         assertEquals(1.1, m.abastecer(abast(meio * 2 * 1.1)).calibracaoProposta!!, 1e-6)
     }
 
->>>>>>> trips/correcoes
     @Test fun `RF14 excluir devolve o preco e a mistura de antes`() {
         fun novo() = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0)))
         val z = novo(); for (i in 0..600) z.processar(l(1000 + i * 1000L)); val antes = z.estado
@@ -425,18 +413,11 @@ class MotorTest {
         val a = Abastecimento(15 * min, 5.0, Combustivel.ETANOL, 3.99, false, 100.0)
         val antes = m.estado
         m.abastecer(a); m.rodar(20 * min, 600); val era = m.painel.b
-<<<<<<< HEAD
-        m.ajustarEtanol(80.0) // o motorista mexeu na mistura depois; o que já rodou continua certo
-        val c = m.corrigirAbastecimento(antes, a.copy(precoL = 4.99), a.tMs)
-        assertEquals(1.0, c.fatorLitros, 0.0)
-        assertEquals(era.litros, m.painel.b.litros, 1e-9)
-=======
         m.ajustarEtanol(80.0); m.rodar(40 * min, 600) // o ajuste do motorista vale mais que a estimativa
         val total = m.painel.b.litros
         val c = m.corrigirAbastecimento(antes, a.copy(precoL = 4.99), a.tMs)
         assertEquals(1.0, c.fatorLitros, 0.0)
         assertTrue(total > era.litros); assertEquals(total, m.painel.b.litros, 1e-9); assertEquals(80.0, m.painel.etanolPct, 1e-9)
->>>>>>> trips/correcoes
     }
 
     @Test fun `RF14 vazao direta ja e certa e nao depende do combustivel`() {
