@@ -11,6 +11,7 @@ import android.view.View
 import com.cardashboard.app.Central
 import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Formato
+import com.cardashboard.app.servico.Backup
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.app.servico.Diario
 import com.cardashboard.nucleo.contratos.Carro
@@ -59,6 +60,10 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
                 cheio(opcao("Compartilhar diagnóstico", "") { diagnostico() })
                 cheio(opcao("Corrigir etanol no tanque", "${Formato.n(Central.painel.etanolPct, 0)}%") { etanolNoTanque() })
                 cheio(chave("Simular um carro", Central.simulando) { ColetaService.parar(tela); Central.simular(it); if (it) ColetaService.iniciar(tela, "simulação"); recarregar() })
+            })
+            cheio(cartao(4) {
+                cheio(texto("Backup", 20f, forte = true))
+                cheio(opcao(if (Backup.ligado) Backup.lugar(tela).replaceFirstChar { it.uppercase() } else "Backup no Google Drive", if (!Backup.ligado) "Ligar" else if (cfg.backupErro != null) "Com problema" else cfg.backupMs?.let(::quando) ?: "Fazendo") { abrir { TelaBackup(tela) } })
             })
             cheio(cartao(4) {
                 cheio(texto("Cartão no Android Auto", 20f, forte = true))
@@ -131,7 +136,7 @@ class TelaCarro(t: MainActivity, private var carro: Carro) : Tela(t) {
             cheio(texto("Quando o celular se conectar a essa central, o app troca para este carro e começa a gravar.", 15f, Tema.suave))
             cheio(botao("Salvar", true) { salvar() })
             if (carro.id != 0L && Central.banco.carros().count { it.nome != Central.CARRO_SIMULADO } > 1 && carro.nome != Central.CARRO_SIMULADO) cheio(botao("Excluir carro") {
-                avisar("Excluir ${carro.nome}?", "Viagens e abastecimentos deste carro serão apagados. Não é possível desfazer.", "Excluir", "Cancelar") { Central.excluirCarro(carro.id); voltar() }
+                avisar("Excluir ${carro.nome}?", "Viagens, abastecimentos e serviços deste carro serão apagados. Não é possível desfazer.", "Excluir", "Cancelar") { Central.excluirCarro(carro.id); voltar() }
             })
         }
     }

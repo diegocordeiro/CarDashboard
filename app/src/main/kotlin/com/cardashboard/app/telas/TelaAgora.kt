@@ -8,6 +8,7 @@ import com.cardashboard.app.R
 import com.cardashboard.app.painel.Conteudo
 import com.cardashboard.app.painel.Destaque
 import com.cardashboard.app.painel.Formato
+import com.cardashboard.app.servico.Backup
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.TipoTrip
@@ -43,6 +44,9 @@ class TelaAgora(t: MainActivity) : Tela(t) {
             cheio(ar.montar(altura = dp(16), meio = arrayOf(calor)))
             cheio(botao("Registrar abastecimento", true) { abrir { TelaAbastecer(tela, null) } })
             cheio(conectar)
+            if (Central.banco.vazio() && !Backup.ligado && !Central.simulando) cheio(linha(12) {
+                peso(texto("Já usava o app em outro celular?", 16f, Tema.CLARO)); addView(link("Restaurar backup") { abrir { TelaBackup(tela) } })
+            })
         }
     }
 
