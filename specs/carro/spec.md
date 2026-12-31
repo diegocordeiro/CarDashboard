@@ -38,7 +38,7 @@ O Android Auto escurece a imagem, corta as laterais e escreve na metade de baixo
 ## Widget (RF-13)
 
 - Um número grande, um medidor e até três valores da vista atual.
-- Quatro botões trocam de vista quando cada um tem pelo menos 48 dp e o widget tem ao menos 170 dp de altura. Em tamanho menor, tocar passa para a próxima vista.
+- Quatro botões trocam de vista quando cada um tem pelo menos 48 dp e o widget tem ao menos 220 dp de altura. Em tamanho menor, tocar passa para a próxima vista.
 - Sempre escuro, porque o tema claro do celular ofuscaria à noite no carro.
 
 ## Temperatura do ar (RF-23)

@@ -24,7 +24,10 @@ import com.cardashboard.app.painel.Conteudo
 import com.cardashboard.app.painel.Desenho
 import com.cardashboard.nucleo.contratos.*
 
-class ProvaActivity : Activity() {
+/** Mostra o widget em outro processo, como o launcher e o Android Auto. */
+class ProvaWidget : ProvaActivity()
+
+open class ProvaActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private fun log(s: String) { Log.i("PROVA", s) }
     override fun onCreate(s: Bundle?) {

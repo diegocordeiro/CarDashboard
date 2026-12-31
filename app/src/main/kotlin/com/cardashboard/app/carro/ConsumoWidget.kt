@@ -46,13 +46,13 @@ class ConsumoWidget : AppWidgetProvider() {
         /** Tamanhos em dp em que o widget pode aparecer: em dobráveis, um para cada tela e posição. */
         private fun tamanhos(o: Bundle): List<SizeF> =
             o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.filter { it.width > 0 && it.height > 0 }?.distinct()?.take(8)?.ifEmpty { null }
-                ?: listOf(SizeF(160f, 160f))
+                ?: listOf(SizeF(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat(), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat()).takeIf { it.width > 0 && it.height > 0 } ?: SizeF(160f, 160f))
 
         private fun montar(ctx: Context, t: SizeF): RemoteViews {
             val vista = Central.config.vista
             val r = Conteudo(Central.painel, Central.carro.tanqueL, Central.conexao.semDados).resumo(vista)
             // Os quatro botões só entram quando cada um tem pelo menos 48 dp e sobra altura para os números. Sem eles, tocar passa para a próxima vista.
-            val abas = t.width - 2 * MARGEM >= 4 * 48 && t.height >= 170
+            val abas = t.width - 2 * MARGEM >= 4 * 48 && t.height >= 220
             val largura = t.width - 2 * MARGEM; val altura = t.height - 2 * MARGEM - if (abas) 56 else 0
             val v = RemoteViews(ctx.packageName, R.layout.widget)
             v.setViewVisibility(R.id.abas, if (abas) View.VISIBLE else View.GONE)
