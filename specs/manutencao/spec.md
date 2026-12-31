@@ -20,7 +20,7 @@ Com a última revisão, o app cria um serviço sem peças nem valores, que pode 
 
 - Hodômetro = último valor informado + km medidos desde então. Usa o contador que nenhum botão zera.
 - Um serviço com a data de hoje também informa o hodômetro, a não ser que o valor caiba nas viagens de hoje: a oficina pode ter anotado antes delas.
-- Um serviço antigo só mexe no hodômetro se marcar mais do que o app calcula hoje, o que prova que o app está atrasado. O app pede para conferir antes.
+- Um serviço lançado em outro dia só mexe no hodômetro se marcar mais do que o app calcula para aquele dia: houve viagens sem o leitor. O app pede para conferir antes. Se o motorista leu o painel depois do serviço, vale o painel.
 - Corrigir um serviço só mexe no hodômetro se a data ou os km dele mudarem. Excluir o serviço desfaz o que ele informou.
 - Viagens sem o leitor não são medidas. Para corrigir, o motorista toca no hodômetro, no alto da aba.
 - Ao registrar um serviço antigo, o app sugere o hodômetro daquele dia. Depois do último valor informado, desconta as viagens feitas desde então. Antes dele, estima em linha reta entre os valores conhecidos. Um valor digitado errado e corrigido depois não entra na conta. Sem base para estimar, deixa em branco.
@@ -40,16 +40,16 @@ Com a última revisão, o app cria um serviço sem peças nem valores, que pode 
 - Um serviço precisa ter ao menos uma peça, mão de obra ou ser uma revisão.
 - **Copiar da última revisão** traz peças, quantidades, preços e limites. A nota não é copiada.
 - Escolher uma peça já usada traz o último preço, a quantidade e os limites.
-- O app pede para conferir, sem impedir, um hodômetro fora de ordem em relação aos outros serviços, mais de 2.000 km acima do calculado ou, em outro dia, acima do de hoje.
-- O que está sendo preenchido sobrevive ao fechamento do app e ao toque em uma notificação.
+- O app pede para conferir, sem impedir, um hodômetro fora de ordem em relação aos outros serviços, mais de 2.000 km acima do calculado ou abaixo dele mais do que o leitor costuma errar (50 km ou 5% do que mediu).
+- O que está sendo preenchido em cada serviço sobrevive ao fechamento do app e ao toque em uma notificação.
 - Qualquer serviço pode ser corrigido ou excluído depois. Todas as contas são refeitas.
 - As fotos são reduzidas para no máximo 2.400 pixels no lado maior. Uma nota sem uso é apagada do celular.
 
 ## Próxima revisão (RF-26)
 
 - Conta a partir da revisão mais recente. Se o motorista não informou a última, a contagem começa no cadastro, e uma revisão mais antiga registrada depois não muda isso.
-- Corrigir o hodômetro no dia do cadastro corrige também o começo da contagem. Depois, só se o novo valor não couber nos km medidos desde então. O motorista pode acertar esse começo em **Mudar**.
-- Vence no que vier primeiro: km ou tempo. O destaque é o do limite em situação mais adiantada, e a data provável é a do que chega primeiro.
+- Corrigir o hodômetro no dia do cadastro corrige também o começo da contagem. Depois, só uma leitura do painel que não caiba nos km medidos desde então. Um serviço não muda esse começo, que o motorista pode acertar em **Mudar**.
+- Vence no que vier primeiro: km ou tempo. O destaque é o do limite em situação mais adiantada. A data provável é a do que chega primeiro, e o texto diz quando não é o mesmo.
 - O ritmo é a média de km por dia nos últimos 60 dias. Precisa de ao menos 7 dias de dados e 1 km por dia. Sem ritmo, não há data provável para os km.
 
 | Situação | Quando | Destaque |

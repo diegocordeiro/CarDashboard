@@ -128,7 +128,7 @@ class MainActivity : Activity() {
     /** O Android fechou o app enquanto a câmera ou o seletor de arquivos estava na frente. */
     private fun reabrir(marca: String?) {
         if (marca == TelaBackup.MARCA) return abrir { TelaBackup(this) }
-        if (marca == TelaServico.MARCA || marca == TelaPeca.MARCA) Rascunho.ler(Central.config.rascunhoServico)?.let(::abrirServico)
+        if (marca != null && marca.startsWith(TelaServico.MARCA)) Rascunho.ler(Central.config.rascunho(marca.removePrefix(TelaServico.MARCA)))?.let(::abrirServico)
     }
 
     // Abas

@@ -26,11 +26,10 @@ class BancoManutencao(private val b: Banco) {
     // Hodômetro (RF-25)
 
     fun leituras(carro: Long): List<LeituraHodometro> =
-        b.consultar("SELECT t,km,rodado FROM hodometro WHERE carro=? ORDER BY t,id", carro) { LeituraHodometro(it.getLong(0), it.getDouble(1), it.getDouble(2)) }
+        b.consultar("SELECT t,km,rodado,servico FROM hodometro WHERE carro=? ORDER BY t,id", carro) { LeituraHodometro(it.getLong(0), it.getDouble(1), it.getDouble(2), if (it.isNull(3)) null else it.getLong(3)) }
 
-    /** [servico] é o que informou este valor, quando não foi o motorista direto. */
-    fun informar(carro: Long, l: LeituraHodometro, servico: Long? = null) {
-        db.insertOrThrow("hodometro", null, ContentValues().apply { put("carro", carro); put("t", l.tMs); put("km", l.hodometroKm); put("rodado", l.rodadoKm); put("servico", servico) })
+    fun informar(carro: Long, l: LeituraHodometro) {
+        db.insertOrThrow("hodometro", null, ContentValues().apply { put("carro", carro); put("t", l.tMs); put("km", l.hodometroKm); put("rodado", l.rodadoKm); put("servico", l.servico) })
     }
 
     fun esquecerLeitura(servico: Long) { db.delete("hodometro", "servico=?", arrayOf("$servico")) }

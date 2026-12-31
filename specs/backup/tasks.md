@@ -8,7 +8,7 @@ Local no repositório: `specs/backup/tasks.md`
 - [x] **B04** Backup automático ao fim da viagem e na rotina. Testes: na hora, antes da hora e só manual.
 - [x] **B05** Restaurar, com cópia de segurança e volta. Verificação: em um app recém-instalado.
 - [x] **B06** Aviso de backup parado.
-- [x] **B09** Proteção contra defeito no banco. Verificação: com o banco estragado, o app abre, avisa, não grava por cima do backup e restaura.
+- [x] **B09** Proteção contra defeito no banco. Verificação: com uma página do banco estragada, o app abre com o resto, avisa, não grava por cima do backup e restaura.
 
 ## No celular (só o dono do projeto marca)
 

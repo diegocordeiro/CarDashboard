@@ -65,7 +65,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
         val erro = cfg.backupErro
         l.cheio(cartao(12) {
             cheio(texto(if (Backup.noCelular) "Guardado neste celular" else "Guardado no ${Backup.lugar(tela)}", 20f, forte = true).apply { isAccessibilityHeading = true })
-            cheio(texto(cfg.backupMs?.let { "Último backup: ${quando(it)}" + if (cfg.backupBytes > 0) " · ${tamanho(cfg.backupBytes)}" else "" } ?: "Nenhum backup ainda", 17f, Tema.CLARO))
+            cheio(texto(cfg.backupMs?.let { "Último backup: ${quando(it)}" + if (cfg.backupBytes > 0) " · ${tamanho(cfg.backupBytes)}" else "" } ?: if (erro != null) "Nenhum backup completo" else "Nenhum backup ainda", 17f, Tema.CLARO))
             if (espera != null) cheio(andamento(espera)) else if (erro != null) cheio(texto(erro, 17f, Tema.CORAL, true))
             if (cfg.bancoEstragado) cheio(texto("O automático parou porque o Android achou um defeito nos dados do app. Se faltar alguma coisa, restaure o último backup.", 17f, Tema.laranja, true))
             if (Backup.noCelular) cheio(texto("Este lugar se perde junto com o celular. Prefira o Google Drive.", 17f, Tema.laranja, true))

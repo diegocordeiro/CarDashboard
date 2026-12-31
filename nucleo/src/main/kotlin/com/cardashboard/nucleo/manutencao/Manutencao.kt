@@ -6,7 +6,9 @@ import com.cardashboard.nucleo.contratos.PlanoRevisao
 import com.cardashboard.nucleo.contratos.Servico
 import com.cardashboard.nucleo.contratos.Trip
 import java.text.Normalizer
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.floor
 
@@ -21,16 +23,35 @@ data class Substituida(val km: Double, val atual: Boolean)
 /** Uma troca e quanto ela durou. A primeira da lista ainda está em uso. */
 data class Troca(val servico: Servico, val km: Double, val meses: Int, val emUso: Boolean)
 
+/** O que o app calcula para a hora de um serviço, sem contar com o que o próprio serviço informou. */
+data class Momento(
+    /** Nulo se o motorista ainda não informou nenhum hodômetro. */
+    val calculadoKm: Double?,
+    /** O calculado é o de agora, e não o da hora do serviço. */
+    val deHoje: Boolean,
+    /** Km medidos no mesmo dia até ali: a oficina pode ter anotado antes deles. Nulo para um serviço lançado em outro dia. */
+    val antesKm: Double?,
+    /** Km medidos desde o último hodômetro informado. */
+    val medidoKm: Double,
+    /** De quando seria a leitura informada pelo serviço, e os km medidos entre ele e ela. */
+    val tMs: Long,
+    val rodadoKm: Double,
+    val depoisKm: Double = 0.0,
+)
+
 /** Hodômetro, revisão e desgaste (RF-24 a RF-27). */
 object Manutencao {
     private const val DIAS_RITMO = 60L
     private const val MINIMO_DIAS = 7L
     private const val MINIMO_KM_DIA = 1.0
-    /** Folga antes de pedir para conferir um hodômetro digitado. */
+    /** Quanto um hodômetro digitado pode passar do calculado sem pedir para conferir. */
     private const val FOLGA_KM = 2_000.0
-    /** Quanto a distância medida pelo leitor pode passar da do painel. */
-    private const val FOLGA_MEDIDA = 0.05
+    /** O mesmo para um serviço lançado em outro dia. A oficina arredonda, e as viagens daquele dia contam de modos diferentes. */
+    private const val FOLGA_DIA_KM = 30.0
     private val ORDEM = compareBy<Servico>({ it.dia }, { it.hodometroKm }, { it.id })
+
+    /** Quanto a distância medida pelo leitor pode passar da do painel. */
+    private fun aMais(medidoKm: Double) = maxOf(50.0, medidoKm * 0.05)
 
     // Hodômetro (RF-25)
 
@@ -38,15 +59,33 @@ object Manutencao {
     fun hodometro(ultima: LeituraHodometro?, rodadoKm: Double): Double? =
         ultima?.let { floor(it.hodometroKm + (rodadoKm - it.rodadoKm).coerceAtLeast(0.0) + 1e-6) }
 
+    /** [leituras] vem da mais antiga para a mais nova, e [rodouDesde] soma o que o app mediu do começo de um dia até agora. */
+    fun momento(s: Servico, leituras: List<LeituraHodometro>, rodadoKm: Double, agoraMs: Long, zona: ZoneId, rodouDesde: (LocalDate) -> Double): Momento {
+        fun dia(ms: Long) = Instant.ofEpochMilli(ms).atZone(zona).toLocalDate()
+        val hoje = dia(agoraMs)
+        val (proprias, outras) = leituras.partition { s.id != 0L && it.servico == s.id }
+        val sua = proprias.lastOrNull()?.takeIf { dia(it.tMs) == s.dia }
+        val ultima = outras.lastOrNull()
+        val medido = ultima?.let { (rodadoKm - it.rodadoKm).coerceAtLeast(0.0) } ?: 0.0
+        return when {
+            // O motorista leu o painel depois do serviço: esse valor é melhor que qualquer conta.
+            ultima != null && if (sua != null) ultima.tMs > sua.tMs else dia(ultima.tMs) > s.dia -> Momento(hodometro(ultima, rodadoKm), true, null, medido, agoraMs, rodadoKm, rodouDesde(s.dia.plusDays(1)))
+            sua != null -> Momento(hodometro(ultima, sua.rodadoKm), s.dia == hoje, (rodouDesde(s.dia) - (rodadoKm - sua.rodadoKm)).coerceAtLeast(0.0), medido, sua.tMs, sua.rodadoKm)
+            s.dia == hoje -> Momento(hodometro(ultima, rodadoKm), true, rodouDesde(hoje), medido, agoraMs, rodadoKm)
+            else -> rodouDesde(s.dia.plusDays(1)).let { Momento(hodometro(ultima, rodadoKm - it), false, null, medido, agoraMs, rodadoKm, it) }
+        }
+    }
+
+    /** O serviço já marcava mais do que o app calcula para aquela hora: houve viagens sem o leitor. */
+    private fun atrasado(s: Servico, m: Momento) = s.hodometroKm > m.calculadoKm!! + if (m.deHoje || m.antesKm != null) 0.0 else maxOf(FOLGA_DIA_KM, m.depoisKm * 0.03)
+
     /**
-     * O que um serviço diz sobre o painel de agora, ou nulo se não há o que corrigir.
-     * De hoje, corrige um valor que não cabe nas viagens de hoje: a oficina pode ter anotado antes delas.
-     * De outro dia, só corrige se já marcava mais que o calculado agora, o que prova que o app está atrasado.
+     * O hodômetro que um serviço informa, ou nulo se ele não corrige nada.
+     * No próprio dia, vale um valor que não cabe nas viagens dele. Lançado depois, só um que prove que o app está atrasado.
      */
-    fun leituraDe(s: Servico, hoje: LocalDate, agoraMs: Long, rodadoKm: Double, calculadoKm: Double?, rodouHojeKm: Double, rodouDepoisKm: Double): LeituraHodometro? = when {
-        s.dia == hoje -> if (calculadoKm != null && s.hodometroKm <= calculadoKm && s.hodometroKm >= calculadoKm - rodouHojeKm - 1) null else LeituraHodometro(agoraMs, s.hodometroKm, rodadoKm)
-        calculadoKm != null && s.hodometroKm > calculadoKm -> LeituraHodometro(agoraMs, s.hodometroKm + rodouDepoisKm, rodadoKm)
-        else -> null
+    fun leituraDe(s: Servico, m: Momento): LeituraHodometro? {
+        val nada = if (m.calculadoKm == null) m.antesKm == null else !atrasado(s, m) && (m.antesKm == null || s.hodometroKm >= m.calculadoKm - m.antesKm - 1)
+        return if (nada) null else LeituraHodometro(m.tMs, s.hodometroKm + m.depoisKm, m.rodadoKm, s.id)
     }
 
     /**
@@ -57,21 +96,23 @@ object Manutencao {
     fun corrigirInicio(plano: PlanoRevisao, antesKm: Double, novoKm: Double, rodouKm: Double, hoje: LocalDate): PlanoRevisao? = when {
         novoKm == antesKm -> null
         plano.dia == hoje -> plano.hodometroKm + novoKm - antesKm
-        novoKm < plano.hodometroKm + rodouKm * (1 - FOLGA_MEDIDA) -> novoKm - rodouKm
+        novoKm < plano.hodometroKm + rodouKm - aMais(rodouKm) -> novoKm - rodouKm
         else -> null
     }?.let { plano.copy(hodometroKm = floor(it.coerceAtLeast(0.0) + 1e-6)) }
 
     /** Motivo para o motorista conferir o hodômetro digitado, ou nulo se está coerente. */
-    fun conferir(novo: Servico, outros: List<Servico>, agoraKm: Double?, hoje: LocalDate): String? {
+    fun conferir(novo: Servico, outros: List<Servico>, m: Momento): String? {
         val resto = outros.filter { it.id != novo.id }
         resto.filter { it.dia < novo.dia && it.hodometroKm > novo.hodometroKm }.maxByOrNull { it.hodometroKm }
             ?.let { return "É menos que os ${Textos.km(it.hodometroKm)} do serviço de ${Textos.data(it.dia)}, que é anterior." }
         resto.filter { it.dia > novo.dia && it.hodometroKm < novo.hodometroKm }.minByOrNull { it.hodometroKm }
             ?.let { return "É mais que os ${Textos.km(it.hodometroKm)} do serviço de ${Textos.data(it.dia)}, que é posterior." }
-        // Em outro dia, qualquer valor acima do de agora mostra que um dos dois está errado.
-        if (agoraKm != null && novo.dia < hoje && novo.hodometroKm > agoraKm) return "É mais que os ${Textos.km(agoraKm)} que o app calcula hoje. Se estiver certo, o hodômetro do app também será corrigido."
-        if (agoraKm != null && novo.hodometroKm > agoraKm + FOLGA_KM) return "O app calcula ${Textos.km(agoraKm)} hoje."
-        return null
+        val calculado = m.calculadoKm ?: return null
+        val quando = if (m.deHoje) "hoje" else "para esse dia"
+        if (m.antesKm == null) return if (atrasado(novo, m)) "É mais que os ${Textos.km(calculado)} que o app calcula $quando. Se estiver certo, o hodômetro do app também será corrigido." else null
+        // Para cima, pode ser de viagens sem o leitor. Para baixo, só o que o leitor mede a mais.
+        val menor = calculado - m.antesKm - aMais(m.medidoKm)
+        return if (novo.hodometroKm > calculado + FOLGA_KM || novo.hodometroKm < menor) "O app calcula ${Textos.km(calculado)} $quando." else null
     }
 
     // Revisão (RF-26)

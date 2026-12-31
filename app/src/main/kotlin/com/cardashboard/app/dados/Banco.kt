@@ -42,6 +42,35 @@ class Banco(ctx: Context, aoEstragar: (String) -> Unit = {}) : SQLiteOpenHelper(
     /** Falso se alguma parte não puder ser lida. Lê tudo: só vale a pena depois de um defeito. */
     fun integro(): Boolean = try { consultar("PRAGMA integrity_check") { it.getString(0) }.firstOrNull() == "ok" } catch (_: SQLiteException) { false }
 
+    /** Copia de um banco com defeito tudo que ainda der para ler. Só o trecho estragado fica de fora. Este banco precisa estar vazio. */
+    fun recuperar(velho: File) {
+        val db = writableDatabase
+        db.execSQL("ATTACH DATABASE ? AS velho", arrayOf(velho.path))
+        try { consultar("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite%' AND name NOT LIKE 'android%'") { it.getString(0) }.forEach { recuperar(db, it) } }
+        finally {
+            db.execSQL("DETACH DATABASE velho")
+            close() // juntar dois bancos muda o modo de gravação; ao abrir de novo, volta ao normal
+        }
+    }
+
+    private fun recuperar(db: SQLiteDatabase, tabela: String) {
+        fun colunas(banco: String) = consultar("SELECT name FROM pragma_table_info(?, ?)", tabela, banco) { it.getString(0) }
+        val c: String; val ultima: Long
+        try {
+            val velhas = colunas("velho"); c = colunas("main").filter { it in velhas }.joinToString() // um banco antigo tem menos colunas
+            if (c.isEmpty()) return
+        } catch (_: SQLiteException) { return }
+        ultima = try { consultar("SELECT max(rowid) FROM velho.$tabela") { it.getLong(0) }.first() } catch (_: SQLiteException) { 1L shl 32 }
+        var falhas = 0
+        // Sem transação em volta: depois de um defeito, o SQLite recusaria o resto dela. Cada faixa entra inteira ou não entra.
+        fun copiar(de: Long, ate: Long) {
+            if (falhas > 2_000) return // uma tabela perdida não pode prender a abertura do app
+            try { db.execSQL("INSERT OR IGNORE INTO main.$tabela($c) SELECT $c FROM velho.$tabela WHERE rowid BETWEEN ? AND ?", arrayOf<Any>(de, ate)) }
+            catch (_: SQLiteException) { falhas++; if (de < ate) { val meio = de + (ate - de) / 2; copiar(de, meio); copiar(meio + 1, ate) } }
+        }
+        copiar(1, ultima)
+    }
+
     /** Km medidos desde [ms], inclusive em uma viagem que o motorista zerou. */
     fun kmDesde(carro: Long, ms: Long): Double = consultar("SELECT TOTAL(km) FROM amostra WHERE carro=? AND t>=?", carro, ms) { it.getDouble(0) }.first()
 
@@ -213,17 +242,18 @@ class Banco(ctx: Context, aoEstragar: (String) -> Unit = {}) : SQLiteOpenHelper(
 
         fun arquivo(ctx: Context): File = ctx.getDatabasePath(NOME)
 
-        /** Guarda ao lado um banco com defeito. O app começa outro, e o que ainda houver nele não se perde. */
-        fun separar(banco: File) {
+        /** Guarda ao lado um banco com defeito, para o app começar outro, e devolve onde ele ficou. */
+        fun separar(banco: File): File {
             val outro = "${banco.path}.estragado-${System.currentTimeMillis()}"
             for (s in listOf("", "-wal", "-shm")) File(banco.path + s).renameTo(File(outro + s))
+            return File(outro)
         }
     }
 }
 
 /**
  * O padrão do Android apaga o banco quando acha um defeito, e o backup seguinte gravaria o vazio por cima do bom.
- * Aqui nada é apagado: um banco que nem abre fica guardado ao lado, e o outro é conferido ao abrir o app de novo.
+ * Aqui nada é apagado: um banco que nem abre fica guardado ao lado, e o outro é conferido e recuperado ao abrir o app de novo.
  */
 private class Defeito(private val avisar: (String) -> Unit) : DatabaseErrorHandler {
     override fun onCorruption(db: SQLiteDatabase) {

@@ -7,7 +7,7 @@ As caixas marcadas têm teste automático ou foram conferidas em um celular virt
 ## Núcleo (`nucleo/contratos` e `nucleo/manutencao`)
 
 - [x] **M01** Tipos: `Peca`, `Servico`, `PlanoRevisao` e `LeituraHodometro`.
-- [x] **M02** Hodômetro a partir do último valor informado, e estimativa para um dia passado. Testes: zerar os trips não muda o hodômetro; serviço antigo só o corrige se marcar mais que ele; valor digitado errado não entra na estimativa.
+- [x] **M02** Hodômetro a partir do último valor informado, e estimativa para um dia passado. Testes: zerar os trips não muda o hodômetro; serviço de outro dia só o corrige se marcar mais que o calculado para aquele dia; valor digitado errado não entra na estimativa.
 - [x] **M03** Próxima revisão por km e tempo, com ritmo. Testes: vence no que vier primeiro; início da contagem e sua correção; pouco uso não gera data.
 - [x] **M04** Desgaste e duração das trocas. Testes: nome com e sem acento; peça sem limite; peça que deixou de ser acompanhada.
 - [x] **M05** Etapas e textos dos avisos. Testes: 1.000 km, 30 dias, limites curtos e uma vez por etapa.

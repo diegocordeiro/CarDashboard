@@ -50,8 +50,8 @@ Ficam de fora o registro de diagnóstico e o serviço que ainda está sendo pree
 ## Para nunca perder o backup bom
 
 - Com o app vazio, o automático não grava. O botão pergunta antes.
-- O Android apaga um banco de dados com defeito. O CarDashboard não: guarda o arquivo com defeito no celular, abre vazio e oferece restaurar na tela Agora.
-- Depois de um defeito, o automático e a limpeza de notas param até o motorista restaurar ou decidir continuar com os dados de agora.
+- O Android apaga um banco de dados com defeito. O CarDashboard não: guarda o arquivo com defeito no celular, abre com tudo que ainda dá para ler e oferece restaurar na tela Agora.
+- Depois de um defeito, o automático e a limpeza de notas param, com uma notificação, até o motorista restaurar ou decidir continuar com os dados de agora.
 
 ## Limites
 

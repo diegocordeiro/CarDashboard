@@ -87,10 +87,11 @@ class Config(ctx: Context) {
         get() = p.getBoolean("local.backupAvisado", false)
         set(v) = p.edit().putBoolean("local.backupAvisado", v).apply()
 
-    /** O serviço que está sendo preenchido, para sobreviver ao fechamento do app (RF-24). */
-    var rascunhoServico: String?
-        get() = p.getString("local.rascunhoServico", null)
-        set(v) = p.edit().putString("local.rascunhoServico", v).apply()
+    // O que está sendo preenchido em cada serviço, para sobreviver ao fechamento do app (RF-24).
+
+    fun rascunho(chave: String): String? = p.getString(RASCUNHO + chave, null)
+    fun guardarRascunho(chave: String, texto: String?) = p.edit().putString(RASCUNHO + chave, texto).apply()
+    val rascunhos: List<String> get() = p.all.filterKeys { it.startsWith(RASCUNHO) }.values.filterIsInstance<String>()
 
     /** O Android achou um defeito no banco. Até o motorista decidir, nada vai por cima do último backup. */
     var bancoEstragado: Boolean
@@ -98,7 +99,7 @@ class Config(ctx: Context) {
         set(v) { p.edit().putBoolean("local.bancoEstragado", v).commit() }
 
     /** Enquanto o arquivo está sendo regravado, ele não vale. Se o app morrer no meio, isto continua registrado. */
-    fun marcarBackupIncompleto(motivo: String) { p.edit().remove("local.backupConteudo").putString("local.backupErro", motivo).commit() }
+    fun marcarBackupIncompleto(motivo: String) { p.edit().remove("local.backupConteudo").remove("local.backupMs").remove("local.backupBytes").putString("local.backupErro", motivo).commit() }
 
     /** Os ajustes que vão para o backup. O que começa com [LOCAL] é só deste celular. */
     fun exportar(): Map<String, String> = p.all.filterKeys { !it.startsWith(LOCAL) }.mapNotNull { (k, v) ->
@@ -118,7 +119,7 @@ class Config(ctx: Context) {
         e.commit()
     }
 
-    private companion object { const val LOCAL = "local." }
+    private companion object { const val LOCAL = "local."; const val RASCUNHO = "local.rascunho." }
 
     fun etanolPct(c: Combustivel): Double = when (c) {
         Combustivel.GASOLINA -> etanolComum.toDouble()

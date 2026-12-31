@@ -45,8 +45,7 @@ object Avisador {
     /** Depois de registrar um serviço, o aviso que estava na tela não vale mais. */
     fun tirar(ctx: Context, carro: Long) = nm(ctx).cancel("$MANUTENCAO:$carro", ID)
 
-    fun backupParado(ctx: Context, desde: String) =
-        mostrar(ctx, BACKUP, "Backup", 0, "O backup está parado desde $desde", "Toque para ver o motivo e escolher de novo onde guardar.", MainActivity.BACKUP)
+    fun backupParado(ctx: Context, titulo: String, texto: String) = mostrar(ctx, BACKUP, "Backup", 0, titulo, texto, MainActivity.BACKUP)
 
     fun tirarBackup(ctx: Context) = nm(ctx).cancel("$BACKUP:0", ID)
 

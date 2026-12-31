@@ -114,11 +114,13 @@ object Backup {
 
     fun automatico(ctx: Context) {
         val c = Central.config
-        if (!ligado || !seguro || SystemClock.elapsedRealtime() < esperarAteMs) return
+        if (!ligado || SystemClock.elapsedRealtime() < esperarAteMs) return
+        if (c.bancoEstragado && !c.backupAvisado) { c.backupAvisado = true; Avisador.backupParado(ctx, "O backup está parado", "O Android achou um defeito nos dados do app. Toque para ver o que fazer.") }
+        if (!seguro) return
         if (c.backupFrequencia.naHora(c.backupMs, System.currentTimeMillis()) || c.backupErro != null && c.backupFrequencia != Frequencia.MANUAL) fazer(ctx, sempre = false)
         if (c.backupErro != null && !c.backupAvisado && c.backupFrequencia.parado(c.backupDesdeMs, System.currentTimeMillis())) {
             c.backupAvisado = true
-            Avisador.backupParado(ctx, Textos.data(Instant.ofEpochMilli(c.backupDesdeMs).atZone(ZoneId.systemDefault()).toLocalDate()))
+            Avisador.backupParado(ctx, "O backup está parado desde ${Textos.data(Instant.ofEpochMilli(c.backupDesdeMs).atZone(ZoneId.systemDefault()).toLocalDate())}", "Toque para ver o motivo e escolher de novo onde guardar.")
         }
     }
 
@@ -132,8 +134,10 @@ object Backup {
             val zip = File(pasta, NOME)
             val conteudo = gerar(ctx, zip, c.backupComNotas)
             if (sempre || conteudo != c.backupConteudo) {
+                val antes = c.backupMs; val tamanho = c.backupBytes
                 c.marcarBackupIncompleto("O último backup foi interrompido antes de terminar.")
-                saida(ctx, destino).use { o -> zip.inputStream().use { it.copyTo(o) } }
+                val saida = try { saida(ctx, destino) } catch (e: Exception) { c.backupMs = antes; c.backupBytes = tamanho; throw e } // nem começou: o de antes continua lá
+                saida.use { o -> zip.inputStream().use { it.copyTo(o) } }
                 c.backupConteudo = conteudo; c.backupBytes = zip.length()
                 Diario.anotar("Backup feito: ${zip.length() / 1024} KB")
             }
@@ -141,7 +145,8 @@ object Backup {
             null
         } catch (e: Exception) {
             Diario.falha("Falha no backup", e)
-            if (e is FileNotFoundException || e is SecurityException) "O arquivo do backup não foi encontrado. Escolha o lugar de novo."
+            if (e is SQLiteDatabaseCorruptException) "Os dados do app têm um defeito. Feche o app e abra de novo."
+            else if (e is FileNotFoundException || e is SecurityException) "O arquivo do backup não foi encontrado. Escolha o lugar de novo."
             else "Não consegui gravar o backup. Confira o espaço livre no celular e no Google Drive."
         } finally { pasta.deleteRecursively(); trabalhando = false }
         c.backupErro = erro
