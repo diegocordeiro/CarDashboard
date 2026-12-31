@@ -19,7 +19,7 @@ def a4(classe='ProvaActivity',n='5'):
         if len(x)<=qual: relato.append(f'sem {nome}: '+' | '.join(t for t,_ in nos() if t)[:300]); continue
         b=x[qual]; adb('logcat','-c'); adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(7)
         relato.append(f'{nome}: {vista()} | '+' | '.join(t[:22] for t,_ in nos() if ': ' in t)[:120])
-        g=[l[19:230] for l in adb('logcat','-d').splitlines() if re.search('widget|RemoteViews|TooLarge|DeadObject|Parcel|!!!',l,re.I) and 'uiautomator' not in l]; relato+=g[:9]
+        g=[l[19:230] for l in adb('logcat','-d').splitlines() if re.search('widget|RemoteViews|TooLarge|DeadObject|Parcel|!!!',l,re.I) and 'uiautomator' not in l]; relato.extend(g[:9])
     foto(f'{n}-widget',420)
 def a7(): a4('ProvaWidget','6')
 def a5():
