@@ -30,8 +30,16 @@ def viagem(i,dur,km,l,c):
     for k in range(dur*4): db.execute("INSERT INTO amostra VALUES(1,?,?)",(i+(k+1)*15000,max(1,min(30,random.gauss(km/l,3)))))
 viagem(ontem,42,28.6,2.6,15.94); viagem(hoje-D+(7*60+48)*M,33,17.2,2.0,12.26)
 viagem(hoje-2*D+(19*60+5)*M,26,14.8,1.5,9.20); viagem(hoje-2*D+(12*60+2)*M,18,6.1,.9,5.52); viagem(hoje-2*D+(7*60+50)*M,34,17.0,1.9,11.65)
-for d in range(5,30):
+for d in range(5,48):
     if d in (7,11,20): continue
     base=7.4 if 16<=d<25 else 9.4
     for h in (8,18): km=random.uniform(8,25); l=km/random.gauss(base,1); viagem(hoje-d*D+h*60*M,random.randint(18,45),km,l,l*(4.52 if 16<=d<25 else 5.9))
 db.commit()
+
+if arq=='c1.db':
+    b=sqlite3.connect('c3.db'); db.backup(b)
+    b.execute('DELETE FROM viagem'); b.execute('DELETE FROM abastecimento WHERE id<4')
+    b.execute('UPDATE carro SET estado=?',(estado(trip(12.4,1.2,7.36,agora-75*M),trip(12.4,1.2,7.36,agora-80*M),agora-41*M),)); b.commit()
+    c=sqlite3.connect('c4.db'); b.backup(c); c.execute('DELETE FROM abastecimento'); c.execute('DELETE FROM amostra')
+    j=json.loads(estado(trip(0,0,0,0),trip(0,0,0,0),None)); del j['motor']; del j['tanque']['litros']; j['geral']=trip(0,0,0,0)
+    c.execute('UPDATE carro SET tanque=NULL,estado=?',(json.dumps(j),)); c.commit()
