@@ -41,7 +41,7 @@ class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Doub
             "0104" -> "4104" + b(if (corte) 20.0 else 100.0)
             "010C" -> "410C" + w(rpm * 4)
             "010D" -> "410D" + b(velocidade)
-            "010F" -> "410F" + b(70.0)
+            "010F" -> "410F" + b(76.0 + 12 * sin((relogio() - inicio) / 1000.0 * PI / 60)) // 24 a 48 °C
             "0110" -> "4110" + w(maf * 100)
             "0144" -> "4144" + w(32768.0)
             "0152" -> if (etanolPct == null) "NO DATA" else "4152" + b(etanolPct * 2.55)

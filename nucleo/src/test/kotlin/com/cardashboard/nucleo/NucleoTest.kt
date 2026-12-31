@@ -49,7 +49,7 @@ class ObdTest {
             Pid.INJECAO to ("41030400" to 4.0), Pid.CARGA to ("4104FF" to 100.0), Pid.CORRECAO_CURTA to ("410680" to 0.0),
             Pid.CORRECAO_LONGA to ("410790" to 12.5), Pid.MAP to ("410B65" to 101.0), Pid.RPM to ("410C0BB8" to 750.0),
             Pid.VELOCIDADE to ("410D3C" to 60.0), Pid.AR to ("410F41" to 25.0), Pid.MAF to ("411005E6" to 15.1),
-            Pid.BORBOLETA to ("411133" to 20.0), Pid.NIVEL to ("412F33" to 20.0), Pid.LAMBDA to ("41448000" to 1.0),
+            Pid.BORBOLETA to ("411133" to 20.0), Pid.NIVEL to ("412F33" to 20.0), Pid.AMBIENTE to ("414646" to 30.0), Pid.LAMBDA to ("41448000" to 1.0),
             Pid.TIPO_COMBUSTIVEL to ("415101" to 1.0), Pid.ETANOL to ("415233" to 20.0), Pid.VAZAO to ("415E0064" to 5.0),
         )
         assertEquals(Pid.entries.toSet(), casos.keys)
@@ -309,6 +309,46 @@ class MotorTest {
             assertEquals(caso, esperado.size, finais.size)
             esperado.zip(finais).forEach { (e, f) -> iguais("$caso viagem ${e.id}", e.trip, f.trip) }
         }
+    }
+
+    private fun ar(m: MotorConsumo) = m.painel.ar
+
+    @Test fun `RF23 temperatura do ar com minima maxima e media no tempo`() {
+        val m = MotorConsumo(carro)
+        m.processar(l(0).copy(arC = 30.0)); m.processar(l(1000).copy(arC = 30.0)); m.processar(l(4000).copy(arC = 50.0))
+        assertEquals(ArAdmissao(50.0, 30.0, 50.0, (30.0 * 1 + 50.0 * 3) / 4), ar(m))
+        m.processar(l(5000)) // sem o sensor nesta volta: mostra que não sabe, mas não esquece a viagem
+        assertEquals(ArAdmissao(null, 30.0, 50.0, 45.0), ar(m))
+    }
+
+    @Test fun `RF23 intervalo sem leitura nao pesa na media`() {
+        val m = MotorConsumo(carro)
+        m.processar(l(0).copy(arC = 30.0)); m.processar(l(1000).copy(arC = 30.0)); m.processar(l(60_000).copy(arC = 60.0))
+        assertEquals(ArAdmissao(60.0, 30.0, 60.0, 30.0), ar(m))
+    }
+
+    @Test fun `RF23 a faixa e da viagem e nao conta com o motor desligado`() {
+        val m = MotorConsumo(carro)
+        for (i in 0..20) m.processar(l(i * 1000L).copy(arC = 58.0))
+        m.processar(l(21_000, 0.0, 0.0, 0.0).copy(arC = 80.0)) // carro parado ao sol, motor desligado
+        assertEquals(58.0, ar(m).maxC!!, 0.0); assertEquals(80.0, ar(m).agoraC!!, 0.0)
+        m.atualizarPainel(semDados = true)
+        assertNull(ar(m).agoraC); assertEquals(58.0, ar(m).maxC!!, 0.0)
+        m.processar(l(40 * min).copy(arC = 29.0)) // outra viagem
+        assertEquals(29.0, ar(m).maxC!!, 0.0); assertEquals(29.0, ar(m).minC!!, 0.0)
+    }
+
+    @Test fun `RF23 abastecer corrigir e zerar nao mexem na temperatura`() {
+        val m = MotorConsumo(carro); val antes = m.estado
+        val a = abast(38.0); m.abastecer(a)
+        for (i in 0..20) m.processar(l(1000 + i * 1000L).copy(arC = 41.0))
+        val era = ar(m)
+        m.corrigirAbastecimento(antes, a.copy(precoL = 5.0), 5); assertEquals(era, ar(m))
+        TipoTrip.entries.forEach { m.zerar(it, 30_000) }; assertEquals(era, ar(m))
+    }
+
+    @Test fun `RF23 carro sem o sensor fica sem temperatura`() {
+        val m = MotorConsumo(carro); m.rodar(1000, 60); assertEquals(ArAdmissao(), ar(m))
     }
 
     /** Um roteiro sorteado depois do abastecimento. A mesma semente dá sempre os mesmos passos. */

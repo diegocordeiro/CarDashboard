@@ -1,10 +1,9 @@
 package com.cardashboard.nucleo.contratos
 
 enum class TipoTrip(val sigla: String, val nome: String) {
-    A("A", "Viagem atual"), B("B", "Tanque atual"), GERAL("Geral", "Desde o início");
+    A("A", "Viagem"), B("B", "Tanque"), GERAL("Geral", "Total");
 
     fun proximo() = entries[(ordinal + 1) % entries.size]
-    fun anterior() = entries[(ordinal + entries.size - 1) % entries.size]
 }
 
 enum class Combustivel(val nome: String) { GASOLINA("Gasolina"), PREMIUM("Premium"), ETANOL("Etanol") }
@@ -65,6 +64,9 @@ data class Trip(
     )
 }
 
+/** Temperatura do ar que entra no motor, em °C, com a faixa da viagem atual (RF-23). Só informa, sem alerta. */
+data class ArAdmissao(val agoraC: Double? = null, val minC: Double? = null, val maxC: Double? = null, val mediaC: Double? = null)
+
 data class Abastecimento(
     val tMs: Long,
     val litros: Double,
@@ -90,6 +92,7 @@ data class Painel(
     val misturaDivergente: Boolean = false,
     val autonomiaKm: Double? = null,
     val litrosTanque: Double? = null,
+    val ar: ArAdmissao = ArAdmissao(),
 ) {
     fun trip(t: TipoTrip) = when (t) { TipoTrip.A -> a; TipoTrip.B -> b; TipoTrip.GERAL -> geral }
 }

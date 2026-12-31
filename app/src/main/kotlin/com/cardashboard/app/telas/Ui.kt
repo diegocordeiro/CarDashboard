@@ -24,6 +24,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -36,7 +37,7 @@ import com.cardashboard.nucleo.contratos.Painel
 
 /** Peças visuais do app, sem bibliotecas externas. Medidas em dp e sp. */
 object Tema {
-    val fundo = NOITE.fundo; val texto = NOITE.texto; val suave = NOITE.suave; val azul = NOITE.barra; val laranja = NOITE.media; val verde = NOITE.corte
+    val fundo = NOITE.fundo; val texto = NOITE.texto; val suave = NOITE.suave; val azul = NOITE.barra; val laranja = NOITE.media; val verde = NOITE.corte; val quente = NOITE.quente
     const val CLARO = 0xFFD3DCE4.toInt()
     const val CORAL = 0xFFFF9B8A.toInt(); const val ABAIXO = 0xFF4A6E8C.toInt()
     const val CARTAO = 0xFF1A2128.toInt(); const val BOTAO = 0xFF33404B.toInt(); const val BORDA = 0xFF5C6A77.toInt(); const val LINHA = 0xFF26313B.toInt(); const val SELECAO = 0xFF12344D.toInt()
@@ -50,6 +51,12 @@ fun forma(ctx: Context, cor: Int, raio: Int = 14, borda: Int? = null) = Gradient
 
 fun Context.texto(s: String, tam: Float = 18f, cor: Int = Tema.texto, forte: Boolean = false) = TextView(this).apply {
     text = s; textSize = tam; setTextColor(cor); typeface = if (forte) Fontes.forte(context) else Fontes.media(context); includeFontPadding = false
+}
+
+/** Ícone decorativo: o texto ao lado já diz o que é. */
+fun Context.icone(id: Int, cor: Int, tam: Int = 30) = ImageView(this).apply {
+    setImageResource(id); imageTintList = ColorStateList.valueOf(cor); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    layoutParams = LinearLayout.LayoutParams(dp(tam), dp(tam))
 }
 
 fun Context.titulo(s: String) = texto(s, 30f, forte = true).apply { isAccessibilityHeading = true }

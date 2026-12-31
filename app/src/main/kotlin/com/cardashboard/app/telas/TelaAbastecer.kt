@@ -51,7 +51,7 @@ class TelaAbastecer(t: MainActivity, private val corrigir: AbastecimentoSalvo?) 
                 cheio(efeito)
                 cheio(botao(if (corrigir == null) "Salvar abastecimento" else "Salvar correção", true) { salvar() })
                 if (corrigir != null) cheio(botao("Excluir abastecimento") {
-                    avisar("Excluir abastecimento?", "O trip B volta a contar desde o tanque anterior, e o que você rodou depois é recalculado com o preço e a mistura de antes.", "Excluir", "Cancelar") { Central.corrigirAbastecimento(corrigir, null); voltar() }
+                    avisar("Excluir abastecimento?", "O tanque volta a contar desde o anterior, e o que você rodou depois é recalculado com o preço e a mistura de antes.", "Excluir", "Cancelar") { Central.corrigirAbastecimento(corrigir, null); voltar() }
                 })
             }.also { pintar() }
         }
@@ -73,9 +73,9 @@ class TelaAbastecer(t: MainActivity, private val corrigir: AbastecimentoSalvo?) 
         faixa.fracao = e
         mistura.text = "${Formato.n(e * 100, 0)}% de etanol" + if (novo != null && novo.litros == null) ", sem contar a sobra" else " (estimativa)"
         efeito.text = when {
-            encheu && Central.carro.tanqueL == null -> "Informe a capacidade do tanque em Ajustes para calcular a sobra e a autonomia. Ao salvar, o trip B começa do zero."
-            encheu -> "Ao salvar, o trip B vai para o histórico e começa do zero."
-            else -> "O trip B continua contando, porque o tanque não foi cheio."
+            encheu && Central.carro.tanqueL == null -> "Informe a capacidade do tanque em Ajustes para calcular a sobra e a autonomia. Ao salvar, o tanque começa do zero."
+            encheu -> "Ao salvar, o tanque atual vai para o histórico e outro começa do zero."
+            else -> "O tanque atual continua contando, porque não foi cheio."
         } + if (corrigir != null) " O que você rodou desde este abastecimento é recalculado com os dados certos." else ""
     }
 

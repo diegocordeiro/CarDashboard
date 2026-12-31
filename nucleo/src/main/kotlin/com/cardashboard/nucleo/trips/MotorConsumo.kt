@@ -7,6 +7,7 @@ import com.cardashboard.nucleo.calculo.JanelaInstantanea
 import com.cardashboard.nucleo.calculo.Mistura
 import com.cardashboard.nucleo.calculo.Tanque
 import com.cardashboard.nucleo.contratos.Abastecimento
+import com.cardashboard.nucleo.contratos.ArAdmissao
 import com.cardashboard.nucleo.contratos.Carro
 import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.Formula
@@ -38,7 +39,15 @@ data class EstadoCarro(
     val referenciaBrutoL: Double? = null,
     /** O motorista ajustou a mistura do tanque depois do último abastecimento. */
     val etanolManual: Boolean = false,
+    /** Temperatura do ar na viagem atual. */
+    val ar: FaixaAr? = null,
 )
+
+/** A média é no tempo: [somaCs] é temperatura × segundos. */
+data class FaixaAr(val minC: Double, val maxC: Double, val somaCs: Double = 0.0, val segundos: Double = 0.0) {
+    fun mais(c: Double, s: Double) = FaixaAr(minOf(minC, c), maxOf(maxC, c), somaCs + c * s, segundos + s)
+    val mediaC get() = if (segundos > 0) somaCs / segundos else null
+}
 
 /** Contadores que nunca zeram e permitem refazer a conta quando uma informação do motorista muda. */
 data class Medido(
@@ -76,6 +85,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     private val janela = JanelaInstantanea()
     private var anterior: Leitura? = null
     private var vazaoAnterior: Double? = null
+    private var arAgoraC: Double? = null
     var painel: Painel = montar(EstadoMotor.SEM_DADOS, null, null)
         private set
 
@@ -93,7 +103,9 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             if (ultimo != null && l.tMs - ultimo > PAUSA_VIAGEM_MS) encerrada = encerrarViagem(ultimo)
             if (estado.a.inicioMs == 0L) estado = estado.copy(a = estado.a.copy(inicioMs = l.tMs))
             estado = estado.copy(ultimoMotorMs = l.tMs)
+            medirAr(l)
         }
+        arAgoraC = l.arC
         acumular(l, vz.litrosHora, vz.formula == Formula.VAZAO || usaCarro || estado.etanolManual)
         conferirEtanol()
 
@@ -102,6 +114,13 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
         val kmL = if (vz.estado == EstadoMotor.ANDANDO) janela.kmL() else null
         painel = montar(vz.estado, kmL, vz.litrosHora, vz.formula)
         return Processado(painel, encerrada)
+    }
+
+    /** Só com o motor ligado: um carro parado ao sol não diz nada sobre a viagem. */
+    private fun medirAr(l: Leitura) {
+        val c = l.arC ?: return
+        val dt = l.tMs - (anterior?.tMs ?: l.tMs)
+        estado = estado.copy(ar = (estado.ar ?: FaixaAr(c, c)).mais(c, if (dt in 1..FALHA_MS) dt / 1000.0 else 0.0))
     }
 
     private fun acumular(l: Leitura, vazao: Double?, direto: Boolean) {
@@ -132,7 +151,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
 
     private fun encerrarViagem(fimMs: Long): ViagemEncerrada? {
         val t = estado.a
-        estado = estado.copy(a = Trip())
+        estado = estado.copy(a = Trip(), ar = null)
         return if (t.km >= KM_MINIMO) ViagemEncerrada(t, fimMs) else null
     }
 
@@ -192,7 +211,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             medido = if (medidas == null) agora.medido else antes.medido!! + medidas.copy(litros = medidas.litros * f, brutoL = medidas.brutoL * f),
             referenciaBrutoL = certo.referenciaBrutoL.takeIf { medidas != null },
             // A confiança na leitura do carro volta ao que era: a conferência é refeita com a estimativa certa.
-            ultimoMotorMs = agora.ultimoMotorMs, etanolLidoPct = agora.etanolLidoPct,
+            ultimoMotorMs = agora.ultimoMotorMs, etanolLidoPct = agora.etanolLidoPct, ar = agora.ar,
         )
         atualizarPainel()
         val mudou = f != 1.0 || abs(preco - errado) > 1e-9
@@ -261,6 +280,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             etanolPct = etanolFracao * 100, origemMistura = if (usaCarro) OrigemMistura.CARRO else OrigemMistura.ESTIMATIVA,
             etanolLidoPct = lido, misturaDivergente = lido != null && abs(lido - estimado) > 10,
             autonomiaKm = estado.tanque.litros?.let { l -> media?.times(l) }, litrosTanque = estado.tanque.litros,
+            ar = ArAdmissao(arAgoraC.takeIf { e != EstadoMotor.SEM_DADOS }, estado.ar?.minC, estado.ar?.maxC, estado.ar?.mediaC),
         )
     }
 
