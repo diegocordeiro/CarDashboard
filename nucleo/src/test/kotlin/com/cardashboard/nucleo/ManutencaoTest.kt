@@ -79,6 +79,7 @@ class ManutencaoTest {
         // Dias depois, só um valor que não cabe nos km medidos desde o cadastro prova que ele estava errado.
         val depois = hoje.plusDays(9)
         assertEquals(68_960.0, inicio(p.copy(hodometroKm = 69_860.0), 70_300.0, 69_400.0, 440.0, depois)!!, 0.0)
+        assertEquals("km inteiros, como no painel", 68_959.0, inicio(p.copy(hodometroKm = 69_860.0), 70_300.0, 69_400.0, 440.6, depois)!!, 0.0)
         assertNull("um maior pode ser de viagens sem o leitor", inicio(p, 69_000.0, 69_400.0, 40.0, depois))
         assertNull("um engano no meio do caminho, já corrigido, não mexe no começo", inicio(p, 700_000.0, 69_000.0, 40.0, depois))
         assertNull("o app mede um pouco a mais ou a menos que o painel", inicio(p, 78_960.0, 78_800.0, 10_000.0, depois))
