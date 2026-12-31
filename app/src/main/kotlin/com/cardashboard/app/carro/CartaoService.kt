@@ -63,7 +63,8 @@ class CartaoService : MediaBrowserService() {
         super.onCreate()
         sessao = MediaSession(this, "consumo").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { pausado = false; Central.config.cartaoAtivo = true; publicar() }
+                /** Só desfaz a pausa. O Android Auto toca sozinho ao conectar, e isso não pode religar o que foi desligado em Ajustes (RF-12). */
+                override fun onPlay() { pausado = false; publicar() }
                 override fun onPause() { pausar("comando de pausa") }
                 override fun onStop() = onPause()
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
