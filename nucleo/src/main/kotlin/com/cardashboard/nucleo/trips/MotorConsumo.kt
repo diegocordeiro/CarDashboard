@@ -203,7 +203,8 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     private fun rodadoDesde(antes: EstadoCarro): Trip {
         val total = estado.rodado - antes.rodado
         val peloB = if (estado.b.inicioMs != antes.b.inicioMs) estado.b else estado.b - antes.b
-        return if (peloB.km > total.km) peloB else total
+        // A folga evita que o arredondamento escolha o B quando os dois rodaram o mesmo.
+        return if (peloB.km > total.km + 1e-6) peloB else total
     }
 
     fun zerar(tipo: TipoTrip, tMs: Long): Trip {

@@ -22,13 +22,14 @@ object EstadoJson {
     fun ler(s: String): EstadoCarro = JSONObject(s).run {
         val t = getJSONObject("tanque")
         val geral = trip(getJSONObject("geral"))
+        val medido = optJSONObject("medido")?.takeIf { it.has("litros") }?.let { Medido(it.getDouble("litros"), it.getDouble("bruto"), it.getDouble("ar"), it.getDouble("direto")) }
         EstadoCarro(
             a = trip(getJSONObject("a")), b = trip(getJSONObject("b")), geral = geral,
             // Estados gravados por versões antigas não têm os contadores.
             rodado = optJSONObject("rodado")?.let(::trip) ?: geral,
             etanolManual = optBoolean("etanolManual"),
-            medido = optJSONObject("medido")?.takeIf { it.has("litros") }?.let { Medido(it.getDouble("litros"), it.getDouble("bruto"), it.getDouble("ar"), it.getDouble("direto")) },
-            referenciaBrutoL = numero("referenciaBruto"),
+            medido = medido,
+            referenciaBrutoL = if (medido == null) null else numero("referenciaBruto"), // uma sem a outra não serve
             tanque = Tanque(t.numero("litros"), t.getDouble("etanol"), t.getDouble("preco")),
             ultimoMotorMs = if (has("motor")) getLong("motor") else null,
             temReferencia = getBoolean("referencia"), parciaisL = getDouble("parciais"),
