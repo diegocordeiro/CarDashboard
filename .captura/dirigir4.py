@@ -159,11 +159,10 @@ def meio_ruim():
 def aviso_no_meio():
     abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); digitar('Mão de obra','123'); fechar(); diz(sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); foto('6a-aviso',300)
     bater(achar('Revisão em')); time.sleep(3); diz('tocou no aviso: '+' | '.join(textos())[:200]); bater(achar('Registrar serviço')); time.sleep(1); foto('6b-continua',300); diz(' | '.join(textos()))
-    bater(achar('Adicionar peça')); digitar('Peça','Velas'); fechar(); sh(f'am start -W -n {P}/com.cardashboard.app.ProvaActivity --es o passou'); time.sleep(3); diz(sh(f'run-as {P} tail -n 3 files/diario.txt')); diz(sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(6); diz(sh(f'run-as {P} tail -n 3 files/diario.txt')); sh('cmd statusbar expand-notifications'); time.sleep(2); diz('segundo aviso: '+' | '.join(textos())[170:700])
-    b=achar('Registrar',exato=True)
-    if b: bater(b)
-    else: bater(achar('Revisão'))
-    time.sleep(3); foto('6c-peca-continua',300); diz('registrar: '+' | '.join(textos()))
+    # o botão Registrar, com a tela da peça aberta e o app na frente
+    prova('passou'); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); digitar('Peça','Velas'); fechar(); diz(sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(2); diz('segundo aviso: '+' | '.join(textos())[170:600]); bater(achar('Registrar',exato=True)); time.sleep(3); foto('6c-peca-continua',300); diz('registrar: '+' | '.join(textos()))
+    # o mesmo com o app fechado pelo Android
+    prova('passou'); sh('input keyevent 3'); x=puxar('k1.db'); x.close(); sh(f"run-as {P} sh -c 'cp databases/consumo.db /data/local/tmp/ 2>/dev/null'"); diz(sh(f'run-as {P} grep -c rascunho shared_prefs/config.xml'))
 def camera_vazia():
     [sh('pm','grant','com.android.camera2','android.permission.'+x) for x in ('CAMERA','RECORD_AUDIO','ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION')]
     semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); bater(achar('Tirar foto')); time.sleep(8); sh('am','kill',P); time.sleep(1); diz('processo com a camera na frente: "'+sh('pidof',P)+'"')
@@ -177,7 +176,7 @@ def trocar_nota():
     bater(achar('Velas')); time.sleep(1); ir('Remover',exato=True); ir('Foto ou PDF'); time.sleep(3); pasta(); bater(achar('recibo.pdf')); time.sleep(3); bater(achar('Salvar peça')); foto('6e-trocar-nota',300); diz('pergunta: '+' | '.join(textos())[-200:]); confirmar('Trocar em todas'); time.sleep(1); bater(achar('Salvar serviço')); time.sleep(2); diz(' | '.join(textos())[:200])
     x=puxar('h1.db'); diz(x.execute('SELECT servico,nome,nota FROM peca ORDER BY id DESC LIMIT 2').fetchall())
 def sugestoes():
-    abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); bater(achar('Óleo do motor')); fechar(); diz('óleo: '+' | '.join(textos())); digitar('Peça','Disco'); fechar(); bater(achar('Discos de freio')); fechar(); diz('nunca usada: '+' | '.join(textos()))
+    abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); bater(achar('Bateria')); fechar(); diz('bateria: '+' | '.join(textos())); digitar('Peça','Disco'); fechar(); bater(achar('Discos de freio')); fechar(); diz('nunca usada: '+' | '.join(textos()))
 
 # 7: correções do hodômetro, começo da contagem, data de um serviço e migração
 def sem_ultima():
@@ -185,11 +184,11 @@ def sem_ultima():
     bater(achar('Hodômetro:')); digitar('No painel do carro','68960'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1); diz('confere: '+' | '.join(textos())[-250:]); confirmar('Salvar assim'); time.sleep(1); foto('7a-corrigido',300); diz('corrigido: '+' | '.join(textos())[:400])
     bater(achar('Mudar')); foto('7b-plano',300); diz(' | '.join(textos())); digitar('Hodômetro nesse dia','90000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1); diz('ainda na tela: '+' | '.join(textos())[:60]); digitar('Hodômetro nesse dia','68000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1.5); diz('começo em 68.000: '+' | '.join(textos())[:300]); tabelas('i1.db','plano','hodometro')
 def so_a_data():
-    semear(); abrir(); aba('Manutenção'); aba('Serviços'); bater(achar('14/11')); bater(achar('14/11/2026')); time.sleep(1.5); bater(achar('Previous month')); time.sleep(1); x=[b for t,b in nos() if t.startswith('14 ')]; bater(x[0]); confirmar('OK'); foto('7c-so-a-data',300); diz(' | '.join(textos()))
+    semear(); abrir(); aba('Manutenção'); aba('Serviços'); bater(achar('14/11')); bater(achar('14/11/2026')); time.sleep(1.5); bater(achar('Previous month')); time.sleep(1); x=[b for t,b in nos() if t=='14']; bater(x[0]); confirmar('OK'); foto('7c-so-a-data',300); diz(' | '.join(textos()))
     bater(achar('Salvar correção')); time.sleep(1.5); diz(' | '.join(textos())[-300:]); confirmar('Salvar assim','OK') if achar('Salvar assim') or achar('SALVAR ASSIM') else None; tabelas('i2.db','servico','hodometro')
 def acima():
     """Serviço de ontem com mais km que o calculado."""
-    semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('17/07/2027')); time.sleep(1.5); x=[b for t,b in nos() if t.startswith('16 ')]; bater(x[0]); confirmar('OK'); digitar('Hodômetro','69400'); fechar(); digitar('Mão de obra','100'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); foto('7d-acima',300); diz(' | '.join(textos())[-350:]); confirmar('Salvar assim'); time.sleep(1.5); diz(' | '.join(textos())[:400]); tabelas('i3.db','hodometro')
+    semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('17/07/2027')); time.sleep(1.5); x=[b for t,b in nos() if t=='16']; bater(x[0]); confirmar('OK'); digitar('Hodômetro','69400'); fechar(); digitar('Mão de obra','100'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); foto('7d-acima',300); diz(' | '.join(textos())[-350:]); confirmar('Salvar assim'); time.sleep(1.5); diz(' | '.join(textos())[:400]); tabelas('i3.db','hodometro')
 def migrar():
     """O banco da versão que o motorista usa hoje, sem as tabelas novas."""
     x=puxar('j1.db'); y=sqlite3.connect('j3.db'); x.backup(y)
