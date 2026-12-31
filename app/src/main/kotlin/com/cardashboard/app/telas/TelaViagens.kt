@@ -139,15 +139,11 @@ class TelaViagens(t: MainActivity) : Tela(t) {
 
     private fun emUso(t: TanqueUsado, salvos: List<AbastecimentoSalvo>) = tela.run {
         val sub = texto("", 16f, Tema.CLARO); val kmL = texto("", 26f, forte = true)
-        val nivel = ProporcaoView(this, Tema.verde, Tema.fundo).apply { background = forma(context, Tema.fundo, 5); clipToOutline = true }
-        val resta = texto("", 18f, Tema.verde, true); val litros = texto("", 16f, Tema.CLARO)
+        val nivel = NivelTanque(tela)
         aoVivo = {
-            val p = Central.painel; val cap = Central.carro.tanqueL; val tem = p.litrosTanque
+            val p = Central.painel
             sub.text = resumo(p.b.inicioMs.takeIf { it > 0 }?.let { "Desde ${diaMes(it)}" }, p.b); kmL.text = comUnidade(Formato.n(p.b.mediaKmL), "km/L", Tema.CLARO)
-            nivel.visibility = if (tem != null && cap != null) View.VISIBLE else View.GONE
-            if (tem != null && cap != null) { nivel.fracao = tem / cap; litros.text = "${Formato.n(tem, 0)} de ${Formato.n(cap, 0)} L" } else litros.text = ""
-            resta.text = Formato.autonomia(p)?.let { "Dá para mais uns $it km" }
-                ?: if (cap == null) "Informe a capacidade do tanque em Ajustes para ver a autonomia." else if (tem == null) "Registre um tanque cheio para ver a autonomia." else "A autonomia aparece depois de alguns km."
+            nivel.atualizar()
         }
         coluna {
             background = forma(context, Tema.SELECAO, 16, Tema.azul); setPadding(dp(2), dp(2), dp(2), dp(2))
@@ -155,7 +151,7 @@ class TelaViagens(t: MainActivity) : Tela(t) {
                 background = tocavel(null); setPadding(dp(14), dp(14), dp(14), dp(14)); isClickable = true; isFocusable = true
                 setOnClickListener { abrir { TelaTanque(tela, null) } }
                 cheio(linha(12) { peso(coluna(4) { addView(texto("Tanque em uso", 18f, forte = true)); addView(sub) }); addView(kmL) })
-                cheio(coluna(8) { cheio(nivel, dp(18)); cheio(linha(12) { peso(resta); addView(litros) }) })
+                cheio(nivel.view)
             })
             t.abastecimentos.firstOrNull()?.let { a ->
                 val salvo = salvos.firstOrNull { it.dados == a && it.antes != null }

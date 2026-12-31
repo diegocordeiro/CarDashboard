@@ -10,7 +10,7 @@ import android.media.MediaMetadata
 import android.media.browse.MediaBrowser.MediaItem
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,16 +19,17 @@ import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import com.cardashboard.app.Central
 import com.cardashboard.app.Conexao
+import com.cardashboard.app.R
 import com.cardashboard.app.dados.ModoCartao
+import com.cardashboard.app.dados.Vista
+import com.cardashboard.app.painel.Bloco
+import com.cardashboard.app.painel.Conteudo
 import com.cardashboard.app.painel.Desenho
-import com.cardashboard.app.painel.Destaque
-import com.cardashboard.app.painel.Formato
-import com.cardashboard.app.painel.NOITE
+import com.cardashboard.app.painel.icone
 import com.cardashboard.app.servico.AndroidAuto
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.app.servico.Diario
 import com.cardashboard.nucleo.contratos.EstadoMotor
-import com.cardashboard.nucleo.contratos.TipoTrip
 import java.util.concurrent.Executors
 
 /**
@@ -47,7 +48,7 @@ class CartaoService : MediaBrowserService() {
     private var vigiaMs = 0L
     private val consultas = Executors.newSingleThreadExecutor()
     private var blocosMs = 0L
-    private var blocosVistos = emptyMap<TipoTrip, String>()
+    private var blocosVistos = emptyMap<Vista, List<Bloco>>()
 
     private val ciclo = object : Runnable {
         override fun run() {
@@ -70,7 +71,15 @@ class CartaoService : MediaBrowserService() {
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     pausado = false
                     Central.config.cartaoAtivo = true
-                    trocar(TipoTrip.entries.firstOrNull { it.name == mediaId?.substringBefore('/') } ?: TipoTrip.A)
+                    mostrar(Vista.entries.firstOrNull { it.name == mediaId?.substringBefore('/') } ?: Vista.VIAGEM)
+                }
+                /** Os dois botões ao lado do pausar: um troca de trip e o outro mostra a temperatura. */
+                override fun onCustomAction(acao: String, extras: Bundle?) {
+                    val c = Central.config
+                    when (acao) {
+                        TROCAR -> mostrar(if (c.vista == Vista.AR) Vista.de(c.tripCartao) else Vista.de(c.tripCartao.proximo()))
+                        AR -> mostrar(if (c.vista == Vista.AR) Vista.de(c.tripCartao) else Vista.AR)
+                    }
                 }
             })
         }
@@ -86,7 +95,9 @@ class CartaoService : MediaBrowserService() {
         super.onDestroy()
     }
 
-    private fun trocar(t: TipoTrip) { Central.config.tripCartao = t; publicar() }
+    private fun mostrar(v: Vista) { Central.config.vista = v; publicar(); ConsumoWidget.atualizar(this) }
+
+    private fun conteudo() = Conteudo(Central.painel, Central.carro.tanqueL, Central.conexao.semDados)
 
     private fun pausar(motivo: String) {
         if (!pausado) Diario.anotar("Cartão pausado: $motivo")
@@ -118,40 +129,30 @@ class CartaoService : MediaBrowserService() {
         val ligado = Central.config.cartaoAtivo
         val ativo = ligado && !pausado
         aplicarModo(if (ativo) Central.config.modoCartao else null)
-        val painel = Central.painel
-        val d = Destaque(painel, Central.conexao.semDados)
+        val v = Central.config.vista
+        val trip = Vista.de(Central.config.tripCartao)
         sessao.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                     PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
                 .setState(if (ativo) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f, SystemClock.elapsedRealtime())
+                .addCustomAction(PlaybackState.CustomAction.Builder(TROCAR, if (v == Vista.AR) "Voltar para ${trip.nome}" else "${trip.nome}. Trocar", trip.icone).build())
+                .addCustomAction(PlaybackState.CustomAction.Builder(AR, "Temperatura do ar", if (v == Vista.AR) R.drawable.ic_ar_ativo else R.drawable.ic_ar).build())
                 .build()
         )
         if (ligado) { // mesmo pausado, para nunca mostrar um número velho
-            val t = Central.config.tripCartao
+            val c = conteudo()
             sessao.setMetadata(
                 MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, t.name)
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, if (d.numero == "–") d.situacao else "${d.numero} ${d.unidade}")
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, if (d.numero == "–") orientacao(t) else resumo(t))
-                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, Desenho.cartao(this, painel, t))
+                    .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, v.name)
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, c.titulo(v))
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, if (Central.config.leitor == null && !Central.simulando) "Escolha o leitor no celular" else c.texto(v))
+                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, Desenho.cartao(this, c.medidorCartao(v), v.nome))
                     .build()
             )
         }
         if (sessao.isActive != ativo) sessao.isActive = ativo
-    }
-
-    /** O mais importante vem primeiro, porque o cartão corta textos longos. */
-    private fun resumo(t: TipoTrip): String {
-        val x = Central.painel.trip(t)
-        return "média ${Formato.n(x.mediaKmL)} · ${Formato.curto(x.km)} km · ${Formato.curto(x.litros)} L"
-    }
-
-    /** Sem número para mostrar, diz o que falta em vez de deixar traços. */
-    private fun orientacao(t: TipoTrip): String = when {
-        Central.config.leitor == null && !Central.simulando -> "Escolha o leitor no celular"
-        else -> resumo(t)
     }
 
     /** M1 não toca nada, M2 toca silêncio sem pedir foco, M3 pede foco e pode pausar a música. */
@@ -188,51 +189,36 @@ class CartaoService : MediaBrowserService() {
         })
     }
 
-    /** Uma aba por trip e, dentro dela, quatro blocos grandes, que o Android Auto mostra sem escurecer. */
+    /** Quatro abas e, dentro de cada uma, quatro blocos em uma linha, que o Android Auto mostra sem escurecer. */
     override fun onLoadChildren(id: String, resultado: Result<MutableList<MediaItem>>) {
-        val t = TipoTrip.entries.firstOrNull { ABA + it.name == id }
+        val v = Vista.entries.firstOrNull { ABA + it.name == id }
         resultado.sendResult(when {
-            id == RAIZ -> TipoTrip.entries.map {
-                MediaItem(MediaDescription.Builder().setMediaId(ABA + it.name).setTitle(if (it == TipoTrip.GERAL) "Geral" else "Trip ${it.sigla}").build(), MediaItem.FLAG_BROWSABLE)
+            id == RAIZ -> Vista.entries.map {
+                val icone = Uri.parse("android.resource://$packageName/drawable/${resources.getResourceEntryName(it.icone)}")
+                MediaItem(MediaDescription.Builder().setMediaId(ABA + it.name).setTitle(it.nome).setIconUri(icone).build(), MediaItem.FLAG_BROWSABLE)
             }
-            t != null -> blocos(t)
+            v != null -> conteudo().blocos(v).mapIndexed { i, b ->
+                MediaItem(MediaDescription.Builder().setMediaId("${v.name}/$i").setTitle(b.legenda).setIconBitmap(Desenho.bloco(this, b)).build(), MediaItem.FLAG_PLAYABLE)
+            }
             else -> emptyList()
         }.toMutableList())
-    }
-
-    private fun blocos(t: TipoTrip): List<MediaItem> {
-        val d = Destaque(Central.painel, Central.conexao.semDados)
-        val x = Central.painel.trip(t)
-        fun item(id: String, titulo: String, imagem: Bitmap) =
-            MediaItem(MediaDescription.Builder().setMediaId("${t.name}/$id").setTitle(titulo).setIconBitmap(imagem).build(), MediaItem.FLAG_PLAYABLE)
-        return listOf(
-            item("agora", d.situacao ?: "km/L agora", Desenho.bloco(this, d.numero, NOITE.texto, d, x.mediaKmL)),
-            item("media", "km/L de média", Desenho.bloco(this, Formato.n(x.mediaKmL), NOITE.media)),
-            item("km", "km", Desenho.bloco(this, Formato.curto(x.km), NOITE.texto)),
-            // Dois valores em um bloco: a central da ix35 mostra quatro por linha, e um quinto exigiria rolar.
-            // A autonomia é do tanque, então é igual em todas as abas; os litros são do trip.
-            Formato.autonomia(Central.painel).let {
-                item("tanque", if (it == null) "litros gastos" else "resta / gastou",
-                    Desenho.blocoDuplo(this, (it ?: "–") to "km", NOITE.corte, Formato.curto(x.litros) to "L", NOITE.barra))
-            },
-        )
     }
 
     /** Redesenha os blocos só quando algum número mudou e no máximo a cada 5 s, para a tela não piscar. */
     private fun atualizarBlocos() {
         val agora = SystemClock.elapsedRealtime()
         if (agora - blocosMs < 5_000) return
-        val p = Central.painel; val d = Destaque(p, Central.conexao.semDados)
-        val atual = TipoTrip.entries.associateWith { t ->
-            val x = p.trip(t); "${d.numero}${d.situacao}|${Formato.n(x.mediaKmL)}|${Formato.curto(x.litros)}|${Formato.curto(x.km)}|${Formato.autonomia(p)}"
-        }
-        atual.filter { (t, v) -> blocosVistos[t] != v }.keys.forEach { notifyChildrenChanged(ABA + it.name) }
+        val c = conteudo()
+        val atual = Vista.entries.associateWith { c.blocos(it) }
+        atual.filter { (v, b) -> blocosVistos[v] != b }.keys.forEach { notifyChildrenChanged(ABA + it.name) }
         blocosVistos = atual; blocosMs = agora
     }
 
     private companion object {
         const val RAIZ = "raiz"
         const val ABA = "aba/"
+        const val TROCAR = "trocar"
+        const val AR = "ar"
         const val ANDROID_AUTO = "com.google.android.projection.gearhead"
     }
 }

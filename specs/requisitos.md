@@ -12,9 +12,9 @@ A versão 1 é de uso pessoal, instalada direto no celular Android, com um leito
 | --- | --- |
 | Tela do carro | Android Auto. CarPlay exige iPhone e fica fora do escopo |
 | Exibição | Cartão de mídia agora; widget oficial quando o Google liberar |
-| Trip A | Por viagem. Encerra após 30 min com o motor desligado |
-| Trip B | Por tanque. Zera ao registrar abastecimento com tanque cheio (suposição) |
-| Geral | Acumula tudo e nunca zera sozinho |
+| Viagem (trip A) | Por viagem. Encerra após 30 min com o motor desligado |
+| Tanque (trip B) | Por tanque. Zera ao registrar abastecimento com tanque cheio (suposição) |
+| Total (geral) | Acumula tudo e nunca zera sozinho |
 | Combustível | Etanol e gasolina misturados. Usa o percentual informado pelo carro, se houver; senão, estima pelos abastecimentos |
 | Conexão | Automática, sem tocar no celular |
 | Extras na versão 1 | Histórico de viagens, custo em reais e autonomia restante |
@@ -82,10 +82,10 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 
 | Código | Requisito | Critério de aceite |
 | --- | --- | --- |
-| RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Consumo instantâneo como título e, abaixo, média, km e litros, tudo em texto do Android Auto. Barra com a marca da média, trip e autonomia na metade de cima, em tons claros. Sem linha de tempo, anterior e próxima |
-| RF-11 | Mostrar A, B e geral em abas ao abrir o app na central, com quatro blocos na mesma linha, sem rolar: agora, média, km, e autonomia com litros em cores diferentes | Tocar em um bloco leva aquele trip para o cartão da tela inicial; os números se atualizam em até 5 s, sem piscar |
+| RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Consumo instantâneo como título e, abaixo, média e km, ou autonomia no Tanque, em texto do Android Auto. Medidor com a marca da média e nome da vista na metade de cima, em tons claros. Ao lado do pausar, um botão troca entre Viagem, Tanque e Total e outro mostra a temperatura do ar. Sem linha de tempo, anterior e próxima |
+| RF-11 | Mostrar Viagem, Tanque, Total e Ar em abas ao abrir o app na central, cada uma com quatro blocos na mesma linha, sem rolar | Cada aba mostra os números que importam para ela ([detalhes](carro/spec.md)). Tocar em um bloco leva aquela vista para o cartão da tela inicial; os números se atualizam em até 5 s, sem piscar |
 | RF-12 | Ligar e desligar o cartão de mídia sem parar a gravação | Ao desligar, os controles da música voltam ao cartão. O pausar da central vale só até a próxima partida; desligar de vez é em Ajustes |
-| RF-13 | Oferecer o mesmo painel como widget | Aparece no cartão do Android Auto quando o recurso existir no celular |
+| RF-13 | Oferecer as quatro vistas como widget | Botões próprios trocam de vista quando há espaço; em tamanho pequeno, o toque troca. Aparece ao lado do mapa do Android Auto quando o recurso existir no celular |
 
 ### Abastecimento e histórico
 
@@ -100,6 +100,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | RF-20 | Configurar o percentual de etanol na gasolina comum e na premium | Vale do próximo abastecimento em diante. Ao mudar de 30% para 32%, abastecimentos, viagens e custos anteriores ficam idênticos |
 | RF-21 | Cadastrar mais de um carro, cada um com nome, capacidade do tanque e cilindrada | Trips, abastecimentos, histórico e calibração ficam separados por carro; trocar de carro não altera os dados do outro |
 | RF-22 | Registrar conexões e falhas no celular para diagnóstico | O motorista compartilha o registro em Ajustes; nada é enviado sozinho e endereços de Bluetooth não são gravados |
+| RF-23 | Mostrar a temperatura do ar de admissão (PID 0F) | Valor atual, mínima, máxima e média da viagem, na central, no widget e no celular. Só informa, sem alerta. Mostra traço quando o carro não informar |
 
 ## Regras de cálculo
 
@@ -136,7 +137,7 @@ As metas são propostas iniciais e devem ser revistas após o teste no carro.
 | --- | --- | --- |
 | RNF-01 | Precisão | Erro de litros de até 5% contra a bomba após 3 tanques cheios |
 | RNF-02 | Atualização | Velocidade e ar lidos ao menos 1 vez por segundo; cartão atualizado a cada 1 a 3 s |
-| RNF-03 | Segurança ao dirigir | No máximo 1 gráfico, o consumo instantâneo e 4 números (média, litros, km e autonomia); nada pisca e nada exige digitação |
+| RNF-03 | Segurança ao dirigir | Em cada vista, no máximo 1 medidor e 4 blocos; nada pisca e nada exige digitação |
 | RNF-04 | Legibilidade | Tema claro e escuro, contraste mínimo de 4,5:1, sem depender só da cor |
 | RNF-05 | Só leitura | O app nunca apaga falhas nem envia comandos que alterem o carro |
 | RNF-06 | Confiabilidade | Se o app fechar, perde no máximo 10 s de dados |
