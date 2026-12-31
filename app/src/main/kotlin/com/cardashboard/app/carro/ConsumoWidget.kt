@@ -37,25 +37,27 @@ class ConsumoWidget : AppWidgetProvider() {
 
         fun atualizar(ctx: Context) {
             val gerente = AppWidgetManager.getInstance(ctx)
-            gerente.getAppWidgetIds(ComponentName(ctx, ConsumoWidget::class.java)).forEach { gerente.updateAppWidget(it, montar(ctx, tamanho(gerente.getAppWidgetOptions(it)))) }
+            gerente.getAppWidgetIds(ComponentName(ctx, ConsumoWidget::class.java)).forEach { id ->
+                val t = tamanhos(gerente.getAppWidgetOptions(id))
+                gerente.updateAppWidget(id, if (t.size == 1) montar(ctx, t[0]) else RemoteViews(t.associateWith { montar(ctx, it) }))
+            }
         }
 
-        /** Tamanho em dp. Quem mostra o widget nem sempre informa. */
-        private fun tamanho(o: Bundle): SizeF =
-            o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.firstOrNull { it.width > 0 && it.height > 0 }
-                ?: SizeF(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat(), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat()).takeIf { it.width > 0 && it.height > 0 }
-                ?: SizeF(160f, 160f)
+        /** Tamanhos em dp em que o widget pode aparecer: em dobráveis, um para cada tela e posição. */
+        private fun tamanhos(o: Bundle): List<SizeF> =
+            o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.filter { it.width > 0 && it.height > 0 }?.distinct()?.take(8)?.ifEmpty { null }
+                ?: listOf(SizeF(160f, 160f))
 
         private fun montar(ctx: Context, t: SizeF): RemoteViews {
             val vista = Central.config.vista
             val r = Conteudo(Central.painel, Central.carro.tanqueL, Central.conexao.semDados).resumo(vista)
-            // Os quatro botões só entram quando cada um tem pelo menos 48 dp. Sem eles, tocar passa para a próxima vista.
-            val abas = t.width - 2 * MARGEM >= 4 * 48 && t.height >= 220
+            // Os quatro botões só entram quando cada um tem pelo menos 48 dp e sobra altura para os números. Sem eles, tocar passa para a próxima vista.
+            val abas = t.width - 2 * MARGEM >= 4 * 48 && t.height >= 170
             val largura = t.width - 2 * MARGEM; val altura = t.height - 2 * MARGEM - if (abas) 56 else 0
             val v = RemoteViews(ctx.packageName, R.layout.widget)
             v.setViewVisibility(R.id.abas, if (abas) View.VISIBLE else View.GONE)
             if (abas) Vista.entries.forEachIndexed { i, x -> aba(ctx, v, ABAS[i], x, x == vista) }
-            val px = (largura * ctx.resources.displayMetrics.density).coerceIn(240f, 640f)
+            val px = (largura * ctx.resources.displayMetrics.density).coerceIn(240f, 560f)
             v.setImageViewBitmap(R.id.imagem, Desenho.resumo(ctx, r, px.toInt(), (px * (altura / largura).coerceIn(0.4f, 2f)).toInt()))
             v.setContentDescription(R.id.imagem, "${vista.nome}: ${r.numero} ${r.unidade}, " + r.valores.joinToString { "${it.second} ${it.first}" } + if (abas) "" else ". Toque para trocar.")
             v.setOnClickPendingIntent(R.id.imagem, mostrar(ctx, null))

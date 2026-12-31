@@ -9,9 +9,11 @@ import com.cardashboard.app.painel.Conteudo
 import com.cardashboard.app.painel.Destaque
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.ColetaService
+import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.TipoTrip
 import com.cardashboard.nucleo.contratos.Trip
 import com.cardashboard.nucleo.trips.Historico
+import com.cardashboard.nucleo.trips.MotorConsumo
 
 /** Consumo agora e, juntos na mesma tela, viagem, tanque, total e temperatura do ar. */
 class TelaAgora(t: MainActivity) : Tela(t) {
@@ -55,9 +57,11 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         barra.mostrar(p, p.a.mediaKmL)
 
         val agora = System.currentTimeMillis(); val ultimo = Central.ultimoMotorMs
+        // Vale desde a partida, mesmo antes de o carro andar.
+        val andamento = p.a.inicioMs > 0 && ultimo != null && agora - ultimo <= MotorConsumo.PAUSA_VIAGEM_MS
         viagem.mostrar(p.a, when {
             p.a.inicioMs == 0L -> "Começa quando o motor ligar"
-            Historico.emAndamento(p.a, ultimo, agora) || ultimo == null -> "Desde ${hora(p.a.inicioMs)} · ${duracao(agora - p.a.inicioMs)}"
+            andamento || ultimo == null -> "Desde ${hora(p.a.inicioMs)} · ${duracao(agora - p.a.inicioMs)}"
             else -> "Última: ${hora(p.a.inicioMs)} às ${hora(ultimo)}"
         })
         // Só compara com o tanque em que a viagem começou.
@@ -69,7 +73,8 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         total.mostrar(p.geral, if (p.geral.inicioMs > 0) "Desde ${diaMes(p.geral.inicioMs)}" else "Desde o início")
 
         ar.valor(Formato.n(p.ar.agoraC, 0), "°C")
-        ar.sub(if (p.ar.minC == null) "Aparece com o motor ligado" else "${if (Historico.emAndamento(p.a, ultimo, agora)) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C")
+        val ligado = p.estado == EstadoMotor.ANDANDO || p.estado == EstadoMotor.PARADO || p.estado == EstadoMotor.CORTE
+        ar.sub(if (p.ar.minC == null) (if (ligado) "O carro não informa" else "Aparece com o motor ligado") else "${if (andamento) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C")
         calor.fracao = (p.ar.agoraC ?: 0.0) / Conteudo.AR_MAXIMO
         conectar.visibility = if (c == Conexao.DESCONECTADO && Central.config.leitor != null) View.VISIBLE else View.GONE
     }

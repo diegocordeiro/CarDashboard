@@ -44,8 +44,8 @@ class ProvaActivity : Activity() {
             Vista.entries.forEach { v -> linha(l, 300, *c.blocos(v).map { Desenho.bloco(this, it) to it.legenda }.toTypedArray()) }
             linha(l, 330, *Vista.entries.map { Desenho.cartao(this, c.medidorCartao(it), it.nome) to "${c.titulo(it)} | ${c.texto(it)}" }.toTypedArray())
         } else {
-            val casos = listOf("parado" to base.copy(estado = EstadoMotor.PARADO, kmL = null, litrosHora = 0.9), "corte" to base.copy(estado = EstadoMotor.CORTE, kmL = null, litrosHora = 0.0), "desligado" to base.copy(estado = EstadoMotor.DESLIGADO, kmL = null, litrosHora = null), "novo" to Painel(), "grande" to base.copy(kmL = 27.9, a = Trip(1234.0, 101.0, 0.0, 1), geral = Trip(123456.0, 12345.0, 9.0, 1), autonomiaKm = 1010.0, ar = ArAdmissao(-3.2, -12.0, 104.0, -0.3)))
-            casos.forEach { (n, p) -> val c = Conteudo(p, if (n == "novo") null else 58.0, "Leitor desconectado"); linha(l, 235, *(c.blocos(Vista.VIAGEM) + c.blocos(Vista.TANQUE).take(1) + c.blocos(Vista.TOTAL).drop(1).take(3) + c.blocos(Vista.AR).take(3)).map { Desenho.bloco(this, it) to it.legenda }.toTypedArray()); log("$n: " + Vista.entries.joinToString(" / ") { "${c.titulo(it)} | ${c.texto(it)}" }) }
+            val casos = listOf("parado" to base.copy(estado = EstadoMotor.PARADO, kmL = null, litrosHora = 0.9), "corte" to base.copy(estado = EstadoMotor.CORTE, kmL = null, litrosHora = 0.0), "desligado" to base.copy(estado = EstadoMotor.DESLIGADO, kmL = null, litrosHora = null), "novo" to Painel(), "cheio" to Painel(estado = EstadoMotor.ANDANDO, kmL = 9.0, litrosTanque = 58.0), "grande" to base.copy(kmL = 27.9, a = Trip(1234.0, 101.0, 0.0, 1), geral = Trip(123456.0, 12345.0, 9.0, 1), autonomiaKm = 1010.0, ar = ArAdmissao(-3.2, -12.0, 104.0, -0.3)))
+            casos.forEach { (n, p) -> val c = Conteudo(p, if (n == "novo") null else 58.0, "Leitor desconectado"); linha(l, 235, *(c.blocos(Vista.VIAGEM) + c.blocos(Vista.TANQUE).take(1) + c.blocos(Vista.TOTAL).drop(1).take(3) + c.blocos(Vista.AR).take(3)).map { Desenho.bloco(this, it) to it.legenda }.toTypedArray()); log("$n: " + c.blocos(Vista.TANQUE)[0].legenda + " | " + c.resumo(Vista.TANQUE).unidade + " | " + Vista.entries.joinToString(" / ") { "${c.titulo(it)} | ${c.texto(it)}" }) }
         }
         setContentView(l)
     }
@@ -58,7 +58,7 @@ class ProvaActivity : Activity() {
         for ((w, a) in listOf(274 to 296, 160 to 160, 340 to 230)) {
             val id = host.allocateAppWidgetId(); val ok = g.bindAppWidgetIdIfAllowed(id, cn); log("widget $w x $a ligado=$ok")
             val v = host.createView(this, id, g.getAppWidgetInfo(id)); v.setPadding(0, 0, 0, 0)
-            v.updateAppWidgetSize(Bundle(), listOf(SizeF(w.toFloat(), a.toFloat())))
+            v.updateAppWidgetSize(Bundle(), if (w == 160) listOf(SizeF(160f, 160f)) else listOf(SizeF(160f, 160f), SizeF(w.toFloat(), a.toFloat()))) // o tamanho atual não é o primeiro da lista
             l.addView(v, LinearLayout.LayoutParams((w * d).toInt(), (a * d).toInt()).apply { bottomMargin = 24 })
         }
         setContentView(l); h.postDelayed({ ConsumoWidget.atualizar(this) }, 500)

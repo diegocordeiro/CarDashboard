@@ -284,6 +284,7 @@ class MotorTest {
         return v
     }
     private fun iguais(oque: String, a: Trip, b: Trip) {
+        assertEquals("$oque sem preco", a.kmSemPreco, b.kmSemPreco, 1e-6)
         assertEquals("$oque km", a.km, b.km, 1e-6); assertEquals("$oque litros", a.litros, b.litros, 1e-6); assertEquals("$oque custo", a.custo, b.custo, 1e-6)
     }
 
@@ -309,6 +310,24 @@ class MotorTest {
             assertEquals(caso, esperado.size, finais.size)
             esperado.zip(finais).forEach { (e, f) -> iguais("$caso viagem ${e.id}", e.trip, f.trip) }
         }
+    }
+
+    @Test fun `RF17 custo por km nao conta o que rodou antes do primeiro preco`() {
+        val m = MotorConsumo(carro)
+        m.rodar(1000, 1800) // 30 km sem saber o preço
+        assertNull(m.painel.geral.custoPorKm)
+        val antes = m.estado; val a = Abastecimento(2_000_000, 40.0, Combustivel.GASOLINA, 6.0, true, 32.0)
+        m.abastecer(a); m.rodar(2_001_000, 600)
+        val g = m.painel.geral
+        assertEquals(40.0, g.km, 0.05); assertEquals(m.painel.b.custoPorKm!!, g.custoPorKm!!, 0.005)
+        assertEquals(g.custo / 10, g.custoPorKm!!, 0.005)
+        // Zerar e desfazer não perde a conta, e zerar de vez recomeça limpo.
+        val era = m.zerar(TipoTrip.GERAL, 3_000_000); m.desfazerZerar(TipoTrip.GERAL, era, true)
+        assertEquals(g, m.painel.geral)
+        // Sem o abastecimento, nada tem preço.
+        m.corrigirAbastecimento(antes, null, a.tMs)
+        assertNull(m.painel.geral.custoPorKm); assertNull(m.painel.b.custoPorKm)
+        assertEquals(40.0, m.painel.geral.kmSemPreco, 0.05)
     }
 
     private fun ar(m: MotorConsumo) = m.painel.ar
