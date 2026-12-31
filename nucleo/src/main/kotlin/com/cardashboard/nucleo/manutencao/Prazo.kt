@@ -1,0 +1,64 @@
+package com.cardashboard.nucleo.manutencao
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.ceil
+import kotlin.math.max
+
+enum class Etapa { EM_DIA, PERTO, PASSOU }
+
+/** Quanto a revisão ou uma peça já andou em direção aos limites (RF-26 e RF-27). */
+data class Prazo(
+    val desde: LocalDate,
+    val hoje: LocalDate,
+    val rodouKm: Double,
+    val limiteKm: Double?,
+    val limiteMeses: Int?,
+    /** Km por dia no uso recente. Nulo quando não há como saber. */
+    val ritmoKmDia: Double? = null,
+) {
+    val vence: LocalDate? = limiteMeses?.let { desde.plusMonths(it.toLong()) }
+    val meses: Int = ChronoUnit.MONTHS.between(desde, hoje).toInt().coerceAtLeast(0)
+    val faltamKm: Double? = limiteKm?.let { it - rodouKm }
+    val faltamDias: Long? = vence?.let { ChronoUnit.DAYS.between(hoje, it) }
+
+    private val dias = ChronoUnit.DAYS.between(desde, hoje)
+    private val diasTotais = vence?.let { ChronoUnit.DAYS.between(desde, it) }
+    val fracaoKm: Double? = limiteKm?.let { rodouKm / it }
+    val fracaoTempo: Double? = diasTotais?.let { dias.toDouble() / max(1, it) }
+    val fracao: Double? = listOfNotNull(fracaoKm, fracaoTempo).maxOrNull()
+
+    private val passouKm = faltamKm != null && faltamKm <= 0
+    private val passouTempo = faltamDias != null && faltamDias < 0
+    // Em limites curtos, a margem inteira avisaria logo depois da troca.
+    private val pertoKm = faltamKm != null && faltamKm <= minOf(AVISO_KM, limiteKm!! / 2)
+    private val pertoTempo = faltamDias != null && faltamDias <= minOf(AVISO_DIAS, diasTotais!! / 2)
+
+    val etapa: Etapa = when {
+        passouKm || passouTempo -> Etapa.PASSOU
+        pertoKm || pertoTempo -> Etapa.PERTO
+        else -> Etapa.EM_DIA
+    }
+
+    /** Dia provável de chegar ao limite de km. */
+    private val previstoKm: LocalDate? =
+        if (faltamKm == null || ritmoKmDia == null || ritmoKmDia <= 0 || faltamKm <= 0) null
+        else ceil(faltamKm / ritmoKmDia).takeIf { it < 36_500 }?.let { hoje.plusDays(it.toLong()) }
+
+    /** O limite que chega primeiro é o de km. */
+    val porKm: Boolean = when {
+        limiteKm == null -> false
+        vence == null -> true
+        passouKm != passouTempo -> passouKm
+        previstoKm != null -> !previstoKm.isAfter(vence)
+        else -> fracaoKm!! >= fracaoTempo!!
+    }
+
+    /** Quando o primeiro limite deve chegar. Nulo se já passou ou se não dá para estimar. */
+    val provavel: LocalDate? = if (etapa == Etapa.PASSOU) null else if (porKm) previstoKm else vence
+
+    companion object {
+        const val AVISO_KM = 1_000.0
+        const val AVISO_DIAS = 30L
+    }
+}

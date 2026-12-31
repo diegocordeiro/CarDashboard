@@ -1,0 +1,70 @@
+package com.cardashboard.nucleo.manutencao
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.abs
+
+/** Frases da manutenção, iguais na tela e na notificação. */
+object Textos {
+    private val BR = Locale.forLanguageTag("pt-BR")
+    private val DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+    fun numero(v: Double): String = "%,.0f".format(BR, v)
+    fun km(v: Double): String = "${numero(v)} km"
+    fun data(d: LocalDate): String = d.format(DATA)
+    fun mes(d: LocalDate): String = d.month.getDisplayName(TextStyle.FULL, BR)
+    /** "13 de agosto". */
+    fun diaMes(d: LocalDate): String = (if (d.dayOfMonth == 1) "1º" else "${d.dayOfMonth}") + " de ${mes(d)}"
+    /** "nov. de 2026". Maio já é curto. */
+    fun mesAno(d: LocalDate): String = mes(d).let { if (it.length <= 4) it else it.take(3) + "." } + " de ${d.year}"
+    fun maiuscula(s: String) = s.replaceFirstChar { it.titlecase(BR) }
+    fun minuscula(s: String) = s.replaceFirstChar { it.lowercase(BR) }
+
+    private fun conta(n: Long, um: String, varios: String) = if (n == 1L) "1 $um" else "$n $varios"
+    private fun falta(n: Long) = if (n == 1L) "Falta" else "Faltam"
+
+    /** Quanto falta para o limite que chega primeiro. Nulo sem limite. */
+    fun falta(p: Prazo): String? = when {
+        p.fracao == null -> null
+        p.porKm -> p.faltamKm!!.let { f -> if (f > 0) "${falta(f.toLong())} ${km(f)}" else if (f > -1) "Chegou a hora" else "Passou ${km(-f)}" }
+        else -> p.faltamDias!!.let { d ->
+            when {
+                d > 60 -> "Faltam ${ChronoUnit.MONTHS.between(p.hoje, p.vence)} meses"
+                d > 0 -> "${falta(d)} ${conta(d, "dia", "dias")}"
+                d == 0L -> "Vence hoje"
+                else -> "Venceu há ${conta(-d, "dia", "dias")}"
+            }
+        }
+    }
+
+    /** O mesmo na lista de peças, em que um prazo distante é mais claro como data. */
+    fun situacao(p: Prazo): String =
+        if (p.fracao == null) "Só acompanhando" else if (!p.porKm && p.faltamDias!! > 60) "Vale até ${mesAno(p.vence!!)}" else falta(p)!!
+
+    /** "Rodou 9.010 de 10.000 km" ou "8 de 12 meses". */
+    fun andamento(p: Prazo): String? = when {
+        p.fracao == null -> null
+        p.porKm -> "Rodou ${numero(p.rodouKm)} de ${km(p.limiteKm!!)}"
+        else -> "${p.meses} de ${conta(p.limiteMeses!!.toLong(), "mês", "meses")}"
+    }
+
+    /** "A cada 10.000 km ou 12 meses". */
+    fun intervalo(km: Double?, meses: Int?): String =
+        "A cada " + listOfNotNull(km?.let(::km), meses?.let { conta(it.toLong(), "mês", "meses") }).joinToString(" ou ")
+
+    /** "Aos 69.950 km ou em 14/11/2027". */
+    fun vencimento(desdeKm: Double, p: Prazo): String =
+        listOfNotNull(p.limiteKm?.let { "aos ${km(desdeKm + it)}" }, p.vence?.let { "em ${data(it)}" }).joinToString(" ou ").let(::maiuscula)
+
+    fun tituloAviso(i: ItemAviso): String {
+        val p = i.prazo
+        val passou = p.etapa == Etapa.PASSOU
+        return if (p.porKm) abs(p.faltamKm!!).let { f -> if (!passou) "${i.nome} em ${km(f)}" else if (f < 1) "${i.nome}: chegou a hora" else "${i.nome}: ${km(f)} além do limite" }
+        else p.faltamDias!!.let { d -> if (passou) "${i.nome}: prazo vencido há ${conta(-d, "dia", "dias")}" else if (d == 0L) "${i.nome}: o prazo vence hoje" else "${i.nome}: ${falta(d).lowercase()} ${conta(d, "dia", "dias")}" }
+    }
+
+    fun duracao(meses: Int): String = if (meses < 1) "menos de 1 mês" else conta(meses.toLong(), "mês", "meses")
+}
