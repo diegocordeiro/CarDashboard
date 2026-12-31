@@ -61,33 +61,44 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
     private fun completar(carro: Long, s: String): EstadoCarro {
         val e = EstadoJson.ler(s)
         if (EstadoJson.separaSemPreco(s)) return e
-        val primeiro = if (e.tanque.precoL > 0) primeiroPrecoMs(carro) else null
-        fun separar(t: Trip) = t.copy(kmSemPreco = if (primeiro == null) t.km else minOf(t.km, kmEntre(carro, t.inicioMs, primeiro, e.a)))
-        return e.copy(a = separar(e.a), b = separar(e.b), geral = separar(e.geral))
+        val primeiro = primeiroPreco(carro)
+        val emCurso = ViagemSalva(0, Long.MAX_VALUE, e.a)
+        val viagens = viagens(carro, "A", Int.MAX_VALUE).filter { it.comecoMs != emCurso.comecoMs } + emCurso
+        fun separar(t: Trip) = t.copy(kmSemPreco = semPreco(carro, ViagemSalva(0, Long.MAX_VALUE, t), viagens, primeiro))
+        return e.copy(a = e.a.copy(kmSemPreco = semPreco(emCurso, primeiro)), b = separar(e.b), geral = separar(e.geral))
     }
 
     private fun separarHistorico(carro: Long) = deUmaVez {
-        val primeiro = primeiroPrecoMs(carro) ?: Long.MAX_VALUE
-        for (tipo in listOf("A", "B")) viagens(carro, tipo, Int.MAX_VALUE).forEach { v ->
-            val comeco = if (tipo == "A") v.comecoMs else v.trip.inicioMs
-            val km = if (v.fimMs <= primeiro) v.trip.km else minOf(v.trip.km, kmEntre(carro, comeco, primeiro, Trip()))
-            if (km > 0 && v.trip.kmSemPreco == 0.0) atualizarViagem(v.copy(trip = v.trip.copy(kmSemPreco = km)))
+        val primeiro = primeiroPreco(carro)
+        val viagens = viagens(carro, "A", Int.MAX_VALUE)
+        (viagens.map { it to semPreco(it, primeiro) } + viagens(carro, "B", Int.MAX_VALUE).map { it to semPreco(carro, it, viagens, primeiro) })
+            .forEach { (v, km) -> if (km != v.trip.kmSemPreco) atualizarViagem(v.copy(trip = v.trip.copy(kmSemPreco = km))) }
+    }
+
+    /** Momento e preço do primeiro abastecimento. */
+    private fun primeiroPreco(carro: Long): Pair<Long, Double>? =
+        consultar("SELECT t,preco FROM abastecimento WHERE carro=? ORDER BY t LIMIT 1", carro) { it.getLong(0) to it.getDouble(1) }.firstOrNull()
+
+    /** Sem custo, a viagem toda é sem preço. Na que passou pelo primeiro abastecimento, o custo mostra quantos litros já tinham preço. */
+    private fun semPreco(v: ViagemSalva, primeiro: Pair<Long, Double>?): Double = v.trip.run {
+        when {
+            kmSemPreco > 0 -> kmSemPreco
+            custo <= 0 -> km
+            primeiro != null && primeiro.first in v.comecoMs until v.fimMs && litros > 0 -> km * (1 - custo / (primeiro.second * litros)).coerceIn(0.0, 1.0)
+            else -> 0.0
         }
     }
 
-    private fun primeiroPrecoMs(carro: Long): Long? =
-        consultar("SELECT MIN(t) FROM abastecimento WHERE carro=?", carro) { if (it.isNull(0)) null else it.getLong(0) }.firstOrNull()
-
-    /** Km rodados entre dois momentos: viagens inteiras e, das cortadas por um deles, as leituras gravadas. */
-    private fun kmEntre(carro: Long, de: Long, ate: Long, emCurso: Trip): Double {
-        if (de >= ate) return 0.0
-        // O tanque aberto na instalação e fechado nesse momento mede exatamente isso.
-        if (de == 0L) consultar("SELECT km FROM viagem WHERE carro=? AND tipo='B' AND inicio=0 AND fim=?", carro, ate) { it.getDouble(0) }.firstOrNull()?.let { return it }
-        fun leituras(i: Long, f: Long) = consultar("SELECT TOTAL(km) FROM amostra WHERE carro=? AND t > ? AND t <= ?", carro, i, f) { it.getDouble(0) }.first()
-        val gravadas = viagens(carro, "A", Int.MAX_VALUE).filter { it.fimMs > de && it.comecoMs <= ate }.sumOf { v ->
-            if (v.comecoMs >= de && v.fimMs <= ate) v.trip.km else minOf(v.trip.km, leituras(maxOf(de, v.comecoMs), minOf(ate, v.fimMs)))
-        }
-        return gravadas + if (emCurso.km > 0 && emCurso.inicioMs in 1 until ate) minOf(emCurso.km, leituras(maxOf(de, emCurso.inicioMs), ate)) else 0.0
+    /** O mesmo para um tanque ou o total, somando as [viagens] do período. Da que já rodava no começo dele, valem só as leituras seguintes. */
+    private fun semPreco(carro: Long, t: ViagemSalva, viagens: List<ViagemSalva>, primeiro: Pair<Long, Double>?): Double {
+        if (t.trip.kmSemPreco > 0) return t.trip.kmSemPreco
+        if (t.trip.custo <= 0) return t.trip.km
+        val de = t.trip.inicioMs
+        return minOf(t.trip.km, viagens.filter { it.fimMs > de && it.comecoMs < t.fimMs }.sumOf { v ->
+            val km = semPreco(v, primeiro)
+            if (km == 0.0 || v.comecoMs >= de) km
+            else minOf(km, consultar("SELECT TOTAL(km) FROM amostra WHERE carro=? AND t > ? AND t <= ?", carro, de, minOf(v.fimMs, primeiro?.first ?: v.fimMs)) { it.getDouble(0) }.first())
+        })
     }
 
     fun salvarEstado(carro: Long, e: EstadoCarro) {
