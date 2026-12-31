@@ -16,10 +16,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME" .captura/fotos
           yes | sdkmanager --install emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
           echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_6
-          emulator -avd t -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > emu.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          emulator -avd t -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics > .captura/fotos/emu.txt 2>&1 &
+          ok=; for i in $(seq 1 90); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && ok=1 && break; sleep 4; done
+          [ -n "$ok" ] || { adb devices >> .captura/fotos/emu.txt; avdmanager list avd >> .captura/fotos/emu.txt; exit 1; }
           sleep 15; for a in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $a 0; done
           pip install -q pillow; python3 .captura/dirigir.py
       - if: always()
