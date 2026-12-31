@@ -194,6 +194,10 @@ def so_a_data():
 def acima():
     """Serviço de ontem com mais km que o calculado."""
     semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('17/07/2027')); time.sleep(1.5); x=[b for t,b in nos() if t=='16']; bater(x[0]); confirmar('OK'); digitar('Hodômetro','69400'); fechar(); digitar('Mão de obra','100'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); foto('7d-acima',300); diz(' | '.join(textos())[-350:]); confirmar('Salvar assim'); time.sleep(1.5); diz(' | '.join(textos())[:400]); tabelas('i3.db','hodometro')
+def tarde_a_menos():
+    """Revisão de ontem com um número a menos, e o aviso no cartão quando a conta começa acima do hodômetro."""
+    semear(); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('17/07/2027')); time.sleep(1.5); x=[b for t,b in nos() if t=='16']; bater(x[0]); confirmar('OK'); digitar('Hodômetro','68000'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); diz('ontem a menos: '+' | '.join(textos())[-200:]); confirmar('Corrigir'); sh('input keyevent 4'); time.sleep(1); confirmar('Descartar')
+    limpar(); abrir(); aba('Manutenção'); digitar('No painel do carro','689600'); fechar(); digitar('Distância','10000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1.5); data('071912002027.00'); abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); digitar('Hodômetro','68990'); fechar(); digitar('Mão de obra','10'); fechar(); bater(achar('Salvar serviço')); time.sleep(1); diz('pergunta: '+' | '.join(textos())[-200:]); confirmar('Salvar assim'); time.sleep(1.5); foto('7f-comeco-acima',300); diz(' | '.join(textos())[:500])
 def migrar():
     """O banco da versão que o motorista usa hoje, sem as tabelas novas."""
     x=puxar('j1.db'); y=sqlite3.connect('j3.db'); x.backup(y)
@@ -204,7 +208,7 @@ def migrar():
 def motor_ligado():
     semear(); prova('dirigindo'); abrir(); aba('Agora'); diz('motor: '+' | '.join(textos())[:200]); aba('Ajustes'); ir('Backup no Google Drive'); ir('Restaurar um backup'); time.sleep(1); foto('7e-motor-ligado',250); diz(' | '.join(textos())[-150:])
 
-for f in {'1':(semear,corrigir,limite,hodometro),'2':(primeiro,grande,fold),'3':(semear,guardar,ruim,restaurar,voltar,porCima,fechado,interrompida),'4':(semear,notas,camera,compartilhada,estados,teclado_),'5':(semear,guardar,cabecalho_ruim,meio_ruim),'6':(semear,aviso_no_meio,dois_rascunhos,camera_vazia,trocar_nota,sugestoes),'7':(sem_ultima,a_menos,so_a_data,acima,migrar,motor_ligado)}[PARTE]: seguro(f)
+for f in {'1':(semear,corrigir,limite,hodometro),'2':(primeiro,grande,fold),'3':(semear,guardar,ruim,restaurar,voltar,porCima,fechado,interrompida),'4':(semear,notas,camera,compartilhada,estados,teclado_),'5':(semear,guardar,cabecalho_ruim,meio_ruim),'6':(semear,aviso_no_meio,dois_rascunhos,camera_vazia,trocar_nota,sugestoes),'7':(sem_ultima,a_menos,so_a_data,acima,tarde_a_menos,migrar,motor_ligado)}[PARTE]: seguro(f)
 relato.append('DIARIO '+sh(f'run-as {P} tail -c 2500 files/diario.txt'))
 relato.append('FATAL: '+'\n'.join(adb('logcat','-d','-b','crash').splitlines()[:40]))
 open('.captura/fotos/relato.txt','w').write('\n'.join(relato)); print(relato[-1])

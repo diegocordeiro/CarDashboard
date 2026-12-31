@@ -82,6 +82,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
                     if (p.etapa != Etapa.EM_DIA) { addView(icone(R.drawable.ic_sino, p.etapa.cor, 20)); addView(texto(if (p.etapa == Etapa.PERTO) "Perto da hora" else "Passou da hora", 16f, p.etapa.cor, true)) }
                 })
                 cheio(coluna(6) { cheio(umaLinha(Textos.falta(p)!!, 44f)); Textos.detalhe(p)?.let { cheio(texto(it, 17f, Tema.CLARO)) } })
+                if (p.desdeKm > o.hodometroKm!! + 50) cheio(texto("Esta conta começa em ${Textos.km(p.desdeKm)}, mais que o hodômetro de agora. Toque em Mudar para acertar.", 16f, Tema.laranja))
                 cheio(coluna(8) {
                     p.limiteKm?.let { cheio(medida("Km", p.fracaoKm!!, p.etapaKm, "${Textos.numero(p.rodouKm)} de ${Textos.numero(it)}")) }
                     p.limiteMeses?.let { cheio(medida("Tempo", p.fracaoTempo!!, p.etapaTempo, "${p.meses} de ${if (it == 1) "1 mês" else "$it meses"}")) }

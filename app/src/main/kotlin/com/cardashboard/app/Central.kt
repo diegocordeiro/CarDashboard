@@ -121,8 +121,15 @@ object Central {
         val inicial = EstadoCarro().let { it.copy(tanque = it.tanque.copy(etanolFracao = config.etanolComum / 100.0)) }
         motor = MotorConsumo(c, banco.estado(c.id) ?: inicial).also { it.atualizarPainel(semDados = true) }
         amostraBase = motor.estado.geral
-        hodometro = banco.manutencao.leituras(c.id).lastOrNull()
+        hodometro = banco.manutencao.leituras(c.id).lastOrNull()?.let { acertarContador(c.id, it) }
         if (!simulando) config.carroAtivo = c.id
+    }
+
+    /** O contador nunca volta. Se voltou, um defeito no banco levou o estado do carro, e as viagens gravadas dizem quanto ele andou desde a leitura. */
+    private fun acertarContador(carro: Long, l: LeituraHodometro): LeituraHodometro {
+        if (l.rodadoKm <= rodadoKm + 0.001) return l
+        val andou = banco.viagens(carro, "A", Int.MAX_VALUE).filter { it.comecoMs >= l.tMs }.sumOf { it.trip.km }
+        return leitura(carro, l.hodometroKm + andou).also { banco.manutencao.informar(carro, it) }
     }
 
     fun trocarCarro(id: Long) = synchronized(trava) {

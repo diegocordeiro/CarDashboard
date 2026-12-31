@@ -29,14 +29,18 @@ data class Momento(
     val calculadoKm: Double?,
     /** O calculado é o de agora, e não o da hora do serviço. */
     val deHoje: Boolean,
-    /** Km medidos no mesmo dia até ali: a oficina pode ter anotado antes deles. Nulo para um serviço lançado em outro dia. */
-    val antesKm: Double?,
+    /** O serviço foi lançado no próprio dia: até um valor menor que o calculado informa o hodômetro. */
+    val noDia: Boolean,
+    /** O motorista leu o painel depois do serviço, o que vale mais que qualquer conta. */
+    val superado: Boolean,
+    /** Km medidos no mesmo dia até ali: a oficina pode ter anotado antes deles. */
+    val antesKm: Double,
     /** Km medidos desde o último hodômetro informado. */
     val medidoKm: Double,
     /** De quando seria a leitura informada pelo serviço, e os km medidos entre ele e ela. */
     val tMs: Long,
     val rodadoKm: Double,
-    val depoisKm: Double = 0.0,
+    val depoisKm: Double,
 )
 
 /** Hodômetro, revisão e desgaste (RF-24 a RF-27). */
@@ -60,31 +64,34 @@ object Manutencao {
         ultima?.let { floor(it.hodometroKm + (rodadoKm - it.rodadoKm).coerceAtLeast(0.0) + 1e-6) }
 
     /** [leituras] vem da mais antiga para a mais nova, e [rodouDesde] soma o que o app mediu do começo de um dia até agora. */
-    fun momento(s: Servico, leituras: List<LeituraHodometro>, rodadoKm: Double, agoraMs: Long, zona: ZoneId, rodouDesde: (LocalDate) -> Double): Momento {
+    fun momento(s: Servico, servicos: List<Servico>, leituras: List<LeituraHodometro>, rodadoKm: Double, agoraMs: Long, zona: ZoneId, rodouDesde: (LocalDate) -> Double): Momento {
         fun dia(ms: Long) = Instant.ofEpochMilli(ms).atZone(zona).toLocalDate()
+        /** O que um serviço informou vale pelo dia dele, mesmo lançado depois. */
+        fun dia(l: LeituraHodometro) = servicos.firstOrNull { it.id == l.servico }?.dia ?: dia(l.tMs)
         val hoje = dia(agoraMs)
         val (proprias, outras) = leituras.partition { s.id != 0L && it.servico == s.id }
         val sua = proprias.lastOrNull()?.takeIf { dia(it.tMs) == s.dia }
         val ultima = outras.lastOrNull()
+        val agora = hodometro(ultima, rodadoKm)
         val medido = ultima?.let { (rodadoKm - it.rodadoKm).coerceAtLeast(0.0) } ?: 0.0
+        val depois = rodouDesde(s.dia.plusDays(1))
         return when {
-            // O motorista leu o painel depois do serviço: esse valor é melhor que qualquer conta.
-            ultima != null && if (sua != null) ultima.tMs > sua.tMs else dia(ultima.tMs) > s.dia -> Momento(hodometro(ultima, rodadoKm), true, null, medido, agoraMs, rodadoKm, rodouDesde(s.dia.plusDays(1)))
-            sua != null -> Momento(hodometro(ultima, sua.rodadoKm), s.dia == hoje, (rodouDesde(s.dia) - (rodadoKm - sua.rodadoKm)).coerceAtLeast(0.0), medido, sua.tMs, sua.rodadoKm)
-            s.dia == hoje -> Momento(hodometro(ultima, rodadoKm), true, rodouDesde(hoje), medido, agoraMs, rodadoKm)
-            else -> rodouDesde(s.dia.plusDays(1)).let { Momento(hodometro(ultima, rodadoKm - it), false, null, medido, agoraMs, rodadoKm, it) }
+            ultima != null && if (sua != null) ultima.tMs > sua.tMs else dia(ultima) > s.dia -> Momento(agora, true, false, true, 0.0, medido, agoraMs, rodadoKm, depois)
+            sua != null -> Momento(hodometro(ultima, sua.rodadoKm), s.dia == hoje, true, false, (rodouDesde(s.dia) - (rodadoKm - sua.rodadoKm)).coerceAtLeast(0.0), medido, sua.tMs, sua.rodadoKm, 0.0)
+            s.dia == hoje -> Momento(agora, true, true, false, rodouDesde(hoje), medido, agoraMs, rodadoKm, 0.0)
+            else -> Momento(agora?.let { floor(it - depois + 1e-6) }, false, false, false, rodouDesde(s.dia) - depois, medido, agoraMs, rodadoKm, depois)
         }
     }
 
     /** O serviço já marcava mais do que o app calcula para aquela hora: houve viagens sem o leitor. */
-    private fun atrasado(s: Servico, m: Momento) = s.hodometroKm > m.calculadoKm!! + if (m.deHoje || m.antesKm != null) 0.0 else maxOf(FOLGA_DIA_KM, m.depoisKm * 0.03)
+    private fun atrasado(s: Servico, m: Momento) = s.hodometroKm > m.calculadoKm!! + if (m.noDia || m.superado) 0.0 else maxOf(FOLGA_DIA_KM, m.depoisKm * 0.03)
 
     /**
      * O hodômetro que um serviço informa, ou nulo se ele não corrige nada.
      * No próprio dia, vale um valor que não cabe nas viagens dele. Lançado depois, só um que prove que o app está atrasado.
      */
     fun leituraDe(s: Servico, m: Momento): LeituraHodometro? {
-        val nada = if (m.calculadoKm == null) m.antesKm == null else !atrasado(s, m) && (m.antesKm == null || s.hodometroKm >= m.calculadoKm - m.antesKm - 1)
+        val nada = if (m.calculadoKm == null) !m.noDia else !atrasado(s, m) && (!m.noDia || s.hodometroKm >= m.calculadoKm - m.antesKm - 1)
         return if (nada) null else LeituraHodometro(m.tMs, s.hodometroKm + m.depoisKm, m.rodadoKm, s.id)
     }
 
@@ -109,10 +116,10 @@ object Manutencao {
             ?.let { return "É mais que os ${Textos.km(it.hodometroKm)} do serviço de ${Textos.data(it.dia)}, que é posterior." }
         val calculado = m.calculadoKm ?: return null
         val quando = if (m.deHoje) "hoje" else "para esse dia"
-        if (m.antesKm == null) return if (atrasado(novo, m)) "É mais que os ${Textos.km(calculado)} que o app calcula $quando. Se estiver certo, o hodômetro do app também será corrigido." else null
+        if (!m.noDia && atrasado(novo, m)) return "É mais que os ${Textos.km(calculado)} que o app calcula $quando. Se estiver certo, o hodômetro do app também será corrigido."
         // Para cima, pode ser de viagens sem o leitor. Para baixo, só o que o leitor mede a mais.
-        val menor = calculado - m.antesKm - aMais(m.medidoKm)
-        return if (novo.hodometroKm > calculado + FOLGA_KM || novo.hodometroKm < menor) "O app calcula ${Textos.km(calculado)} $quando." else null
+        val menor = !m.superado && novo.hodometroKm < calculado - m.antesKm - aMais(m.medidoKm)
+        return if (menor || novo.hodometroKm > calculado + FOLGA_KM) "O app calcula ${Textos.km(calculado)} $quando." else null
     }
 
     // Revisão (RF-26)

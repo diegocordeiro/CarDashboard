@@ -46,21 +46,29 @@ class Banco(ctx: Context, aoEstragar: (String) -> Unit = {}) : SQLiteOpenHelper(
     fun recuperar(velho: File) {
         val db = writableDatabase
         db.execSQL("ATTACH DATABASE ? AS velho", arrayOf(velho.path))
-        try { consultar("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite%' AND name NOT LIKE 'android%'") { it.getString(0) }.forEach { recuperar(db, it) } }
-        finally {
+        try {
+            val tabelas = consultar("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite%' AND name NOT LIKE 'android%'") { it.getString(0) }
+            for (t in tabelas - "amostra") recuperar(db, t)
+            criarCarrosPerdidos()
+            recuperar(db, "amostra") // a maior por último: se o app cair no meio, só faltam pontos dos gráficos
+        } finally {
             db.execSQL("DETACH DATABASE velho")
             close() // juntar dois bancos muda o modo de gravação; ao abrir de novo, volta ao normal
         }
     }
 
+    /** Sem a linha do carro, o que é dele iria parar no próximo carro cadastrado. */
+    private fun criarCarrosPerdidos() {
+        val donos = listOf("viagem", "abastecimento", "servico", "plano", "hodometro").flatMap { t -> consultar("SELECT DISTINCT carro FROM $t WHERE carro NOT IN (SELECT id FROM carro)") { it.getLong(0) } }
+        for (id in donos.toSortedSet()) writableDatabase.insertOrThrow("carro", null, valores(Carro(nome = "Carro $id")).apply { put("id", id) })
+    }
+
     private fun recuperar(db: SQLiteDatabase, tabela: String) {
         fun colunas(banco: String) = consultar("SELECT name FROM pragma_table_info(?, ?)", tabela, banco) { it.getString(0) }
-        val c: String; val ultima: Long
-        try {
-            val velhas = colunas("velho"); c = colunas("main").filter { it in velhas }.joinToString() // um banco antigo tem menos colunas
-            if (c.isEmpty()) return
-        } catch (_: SQLiteException) { return }
-        ultima = try { consultar("SELECT max(rowid) FROM velho.$tabela") { it.getLong(0) }.first() } catch (_: SQLiteException) { 1L shl 32 }
+        val velhas = try { colunas("velho") } catch (_: SQLiteException) { emptyList() }
+        val c = colunas("main").filter { it in velhas }.joinToString() // um banco antigo tem menos colunas
+        if (c.isEmpty()) return
+        val ultima = try { consultar("SELECT max(rowid) FROM velho.$tabela") { it.getLong(0) }.first() } catch (_: SQLiteException) { 1L shl 32 }
         var falhas = 0
         // Sem transação em volta: depois de um defeito, o SQLite recusaria o resto dela. Cada faixa entra inteira ou não entra.
         fun copiar(de: Long, ate: Long) {
@@ -86,11 +94,13 @@ class Banco(ctx: Context, aoEstragar: (String) -> Unit = {}) : SQLiteOpenHelper(
         Carro(it.getLong(0), it.getString(1), if (it.isNull(2)) null else it.getDouble(2), it.getDouble(3), it.getDouble(4), it.getDouble(5), it.getString(6))
     }
 
+    private fun valores(c: Carro) = ContentValues().apply {
+        put("nome", c.nome); put("tanque", c.tanqueL); put("cilindrada", c.cilindradaL)
+        put("calibracao", c.calibracao); put("fator", c.fatorDistancia); put("bluetooth", c.bluetoothCentral)
+    }
+
     fun salvarCarro(c: Carro): Long {
-        val v = ContentValues().apply {
-            put("nome", c.nome); put("tanque", c.tanqueL); put("cilindrada", c.cilindradaL)
-            put("calibracao", c.calibracao); put("fator", c.fatorDistancia); put("bluetooth", c.bluetoothCentral)
-        }
+        val v = valores(c)
         if (c.id == 0L) return writableDatabase.insertOrThrow("carro", null, v)
         writableDatabase.update("carro", v, "id=?", arrayOf(c.id.toString()))
         return c.id

@@ -55,7 +55,8 @@ class ManutencaoTest {
     private val agoraMs = ms("2027-07-17") + 6 * 3_600_000L
     private fun novo(dia: String, km: Double) = Servico(0, d(dia), km, false)
     private fun desde(dia: LocalDate) = listOf(hoje to 40.0, hoje.minusDays(1) to 50.0, hoje.minusDays(2) to 60.0, hoje.minusDays(60) to 7_490.0).filter { it.first >= dia }.sumOf { it.second }
-    private fun momento(s: Servico, vararg l: LeituraHodometro) = Manutencao.momento(s, l.toList(), 7_640.0, agoraMs, zona, ::desde)
+    private fun momento(s: Servico, vararg l: LeituraHodometro) = Manutencao.momento(s, servicos + lancados, l.toList(), 7_640.0, agoraMs, zona, ::desde)
+    private var lancados = emptyList<Servico>()
     /** Um hodômetro que hoje dá 68.960 km. */
     private val informado = LeituraHodometro(ms("2027-07-01"), 68_460.0, 7_140.0)
 
@@ -78,7 +79,21 @@ class ManutencaoTest {
         assertEquals("É mais que os 68.870 km que o app calcula para esse dia. Se estiver certo, o hodômetro do app também será corrigido.", Manutencao.conferir(s, servicos, momento(s, informado)))
         // Vale mesmo que hoje o app já marque mais que ele.
         val menor = s.copy(hodometroKm = 68_940.0); assertEquals(69_030.0, Manutencao.leituraDe(menor, momento(menor, informado))!!.hodometroKm, 0.0); assertNotNull(Manutencao.conferir(menor, servicos, momento(menor, informado)))
-        for (km in listOf(68_895.0, 68_870.0, 68_000.0)) s.copy(hodometroKm = km).let { assertNull("$km", Manutencao.leituraDe(it, momento(it, informado))); assertNull(Manutencao.conferir(it, emptyList(), momento(it, informado))) }
+        for (km in listOf(68_895.0, 68_870.0, 68_780.0)) s.copy(hodometroKm = km).let { assertNull("$km", Manutencao.leituraDe(it, momento(it, informado))); assertNull(Manutencao.conferir(it, emptyList(), momento(it, informado))) }
+        val falta = s.copy(hodometroKm = 6_880.0)
+        assertNull("para menos, pode ser engano de quem digitou", Manutencao.leituraDe(falta, momento(falta, informado))); assertEquals("O app calcula 68.870 km para esse dia.", Manutencao.conferir(falta, emptyList(), momento(falta, informado)))
+    }
+
+    @Test fun `RF25 varios servicos lancados depois, em qualquer ordem, dao o mesmo hodometro`() {
+        // Viagens sem o leitor antes dos dois. O mais novo é o que mais diz sobre hoje.
+        val a = novo("2027-07-13", 69_000.0).copy(id = 101); val b = novo("2027-07-15", 69_400.0).copy(id = 102)
+        for (ordem in listOf(listOf(a, b), listOf(b, a))) {
+            val l = mutableListOf(informado); lancados = emptyList()
+            for (s in ordem) { Manutencao.leituraDe(s, momento(s, *l.toTypedArray()))?.let { l += it }; lancados = lancados + s }
+            assertEquals("${ordem.map { it.id }}", 69_490.0, Manutencao.hodometro(l.last(), 7_640.0)!!, 0.0)
+        }
+        lancados = listOf(a); val deA = LeituraHodometro(agoraMs, 69_150.0, 7_640.0, 101)
+        assertEquals("É mais que os 69.060 km que o app calcula para esse dia. Se estiver certo, o hodômetro do app também será corrigido.", Manutencao.conferir(b, emptyList(), momento(b, informado, deA)))
     }
 
     @Test fun `RF25 o hodometro informado depois do servico vale mais que ele`() {
