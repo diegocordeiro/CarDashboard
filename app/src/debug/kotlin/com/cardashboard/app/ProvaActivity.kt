@@ -54,12 +54,36 @@ open class ProvaActivity : Activity() {
     }
     private fun alimentar() { val t = System.currentTimeMillis(); for (i in 0..8) Central.processar(Leitura(t - 8000 + i * 1000L, 70.0, 2000.0, mafGs = 12.0, lambda = 1.0, arC = 38.0 + i, cargaPct = 40.0, estadoInjecao = 2), false) }
     private fun banco() {
-        val b = com.cardashboard.app.dados.Banco(applicationContext); val agora = System.currentTimeMillis()
+        val b = com.cardashboard.app.dados.Banco(applicationContext); val h = 3600000L; val t0 = 1000 * h; val out = StringBuilder()
+        fun diz(x: String) { log(x); out.append(x).append('\n') }
+        val agora = System.currentTimeMillis()
         b.salvarViagem(1, "B", Trip(100.0, 10.0, 50.0, agora - 9, kmSemPreco = 40.0), agora); val v = b.viagens(1, "B", 1)[0]
         b.atualizarViagem(v.copy(trip = v.trip.copy(custo = 60.0, kmSemPreco = 25.0))); val w = b.viagens(1, "B", 1)[0]
-        log("B gravado ${v.trip.custoPorKm} esperado ${50.0 / 60} atualizado ${w.trip.custoPorKm} esperado ${60.0 / 75}"); b.excluirTanque(1, agora)
-        log("B antigos " + b.viagens(1, "B").joinToString { "${it.trip.km}/${it.trip.kmSemPreco}/${it.trip.custoPorKm}" } + " total semPreco=${b.estado(1)?.geral?.kmSemPreco}")
-        b.close(); setContentView(TextView(this).apply { text = "banco" })
+        diz("B gravado ${v.trip.custoPorKm} esperado ${50.0 / 60} atualizado ${w.trip.custoPorKm} esperado ${60.0 / 75}"); b.excluirTanque(1, agora)
+        diz("total do carro 1: semPreco=${b.estado(1)?.geral?.kmSemPreco}")
+        fun carro(n: String) = b.salvarCarro(Carro(0, n, 58.0, 2.0, 1.0, 1.0, null))
+        fun velho(c: Long, a: Trip, bb: Trip, g: Trip, preco: Double) {
+            b.salvarEstado(c, com.cardashboard.nucleo.trips.EstadoCarro(a, bb, g, com.cardashboard.nucleo.calculo.Tanque(30.0, 0.32, preco)))
+            val s = b.readableDatabase.rawQuery("SELECT estado FROM carro WHERE id=$c", null).use { it.moveToFirst(); it.getString(0) }.replace(Regex(",\"semPreco\":[0-9.E-]+"), "")
+            b.writableDatabase.execSQL("UPDATE carro SET estado=? WHERE id=$c", arrayOf(s))
+        }
+        fun posto(c: Long, t: Long) = b.salvarAbastecimento(c, Abastecimento(t, 40.0, Combustivel.GASOLINA, 6.0, true, 32.0), com.cardashboard.nucleo.trips.EstadoCarro())
+        val c1 = carro("sem preco"); b.salvarViagem(c1, "A", Trip(260.0, 26.0, 0.0, t0), t0 + 4 * h)
+        velho(c1, Trip(40.0, 4.0, 0.0, t0 + 9 * h), Trip(300.0, 30.0, 0.0, 0), Trip(300.0, 30.0, 0.0, 0), 0.0)
+        b.estado(c1)!!.let { diz("1: a=${it.a.kmSemPreco} (40) b=${it.b.kmSemPreco} (300) total=${it.geral.kmSemPreco} (300) viagem=${b.viagens(c1, "A")[0].trip.kmSemPreco} (260)") }
+        // Total zerado, viagem de 200 km com o posto no meio, e mais 200 km.
+        val c2 = carro("cortada"); val z = t0 + 50 * h; b.salvarViagem(c2, "A", Trip(400.0, 40.0, 0.0, t0), t0 + 5 * h)
+        b.salvarViagem(c2, "A", Trip(200.0, 20.0, 60.0, z + h), z + 3 * h); for (i in 1..200) b.salvarAmostra(c2, z + h + i * h / 100, Trip(1.0, 0.1))
+        b.salvarViagem(c2, "A", Trip(200.0, 20.0, 120.0, z + 9 * h), z + 11 * h); posto(c2, z + 2 * h); b.salvarViagem(c2, "B", Trip(360.0, 36.0, 36.0, 0), z + 10 * h)
+        velho(c2, Trip(0.0, 0.0, 0.0, 0), Trip(300.0, 30.0, 180.0, z + 2 * h), Trip(400.0, 40.0, 180.0, z), 6.0)
+        b.estado(c2)!!.let { diz("2: b=${it.b.kmSemPreco} (0) total=${it.geral.kmSemPreco} (100) R\$/km=${it.geral.custoPorKm} (0.6)") }
+        diz("2: viagens " + b.viagens(c2, "A").joinToString { "${it.trip.km}:${it.trip.kmSemPreco}" } + " (200:0, 200:100, 400:400) tanque=${b.viagens(c2, "B")[0].trip.kmSemPreco} (360, limitado pelo proprio tanque)")
+        // A viagem cortada ainda em curso.
+        val c3 = carro("em curso"); posto(c3, z + 2 * h); for (i in 1..200) b.salvarAmostra(c3, z + h + i * h / 100, Trip(1.0, 0.1))
+        velho(c3, Trip(200.0, 20.0, 60.0, z + h), Trip(100.0, 10.0, 60.0, z + 2 * h), Trip(200.0, 20.0, 60.0, 0), 6.0)
+        b.estado(c3)!!.let { diz("3: a=${it.a.kmSemPreco} (100) b=${it.b.kmSemPreco} (0) total=${it.geral.kmSemPreco} (100)") }
+        listOf(c1, c2, c3).forEach(b::excluirCarro)
+        java.io.File(filesDir, "banco.txt").writeText(out.toString()); b.close(); setContentView(TextView(this).apply { text = "banco" })
     }
     private lateinit var host: AppWidgetHost // em campo: o sistema só guarda uma referência fraca
     private fun widget() {

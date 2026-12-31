@@ -15,25 +15,11 @@ import com.cardashboard.nucleo.trips.ViagemSalva
 
 data class AbastecimentoSalvo(val id: Long, val dados: Abastecimento, /** Só o último guarda o estado anterior. */ val antes: EstadoCarro?)
 
-class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 3) {
+class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VERSAO) {
     init { setWriteAheadLoggingEnabled(true) }
 
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE carro(id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tanque REAL, cilindrada REAL NOT NULL, calibracao REAL NOT NULL, fator REAL NOT NULL, bluetooth TEXT, estado TEXT)")
-        db.execSQL("CREATE TABLE abastecimento(id INTEGER PRIMARY KEY AUTOINCREMENT, carro INTEGER NOT NULL, t INTEGER NOT NULL, litros REAL NOT NULL, combustivel TEXT NOT NULL, preco REAL NOT NULL, encheu INTEGER NOT NULL, etanol REAL NOT NULL, antes TEXT)")
-        // tipo: A = viagem, B = tanque
-        db.execSQL("CREATE TABLE viagem(id INTEGER PRIMARY KEY AUTOINCREMENT, carro INTEGER NOT NULL, tipo TEXT NOT NULL, inicio INTEGER NOT NULL, fim INTEGER NOT NULL, km REAL NOT NULL, litros REAL NOT NULL, custo REAL NOT NULL, semPreco REAL NOT NULL DEFAULT 0)")
-        db.execSQL("CREATE TABLE amostra(carro INTEGER NOT NULL, t INTEGER NOT NULL, kml REAL NOT NULL, km REAL, litros REAL)")
-        db.execSQL("CREATE INDEX i_viagem ON viagem(carro, tipo, fim)")
-        db.execSQL("CREATE INDEX i_amostra ON amostra(carro, t)")
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) {
-        // Versão 2: km e litros de cada amostra, para o gráfico somar em vez de fazer média de médias (RF-06).
-        if (antiga < 2) for (coluna in listOf("km", "litros")) db.execSQL("ALTER TABLE amostra ADD COLUMN $coluna REAL")
-        // Versão 3: km rodados antes do primeiro preço, para o custo por km (RF-17).
-        if (antiga < 3) db.execSQL("ALTER TABLE viagem ADD COLUMN semPreco REAL NOT NULL DEFAULT 0")
-    }
+    override fun onCreate(db: SQLiteDatabase) = Esquema.CRIAR.forEach(db::execSQL)
+    override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) = Esquema.atualizar(antiga).forEach(db::execSQL)
 
     private fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
@@ -65,20 +51,43 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 3) {
         writableDatabase.delete("carro", "id=?", arrayOf(id.toString()))
     }
 
-    fun estado(carro: Long): EstadoCarro? =
-        consultar("SELECT estado FROM carro WHERE id=?", carro) { it.getString(0) }.firstOrNull()?.let { s ->
-            val e = EstadoJson.ler(s)
-            if (EstadoJson.separaSemPreco(s)) e else e.copy(geral = e.geral.copy(kmSemPreco = kmSemPreco(carro, e.geral)))
-        }
+    fun estado(carro: Long): EstadoCarro? {
+        val s = consultar("SELECT estado FROM carro WHERE id=?", carro) { it.getString(0) }.firstOrNull() ?: return null
+        if (!EstadoJson.separaSemPreco(s)) separarHistorico(carro)
+        return completar(carro, s)
+    }
 
-    /** Km do histórico entre o começo do total e o primeiro abastecimento, para o custo por km. */
-    private fun kmSemPreco(carro: Long, geral: Trip): Double {
-        val primeiro = consultar("SELECT MIN(t) FROM abastecimento WHERE carro=?", carro) { if (it.isNull(0)) null else it.getLong(0) }.firstOrNull() ?: return geral.km
-        if (geral.inicioMs >= primeiro) return 0.0
-        // O tanque aberto na instalação e fechado nesse abastecimento mede exatamente isso, se o total nunca foi zerado. Senão, valem as viagens.
-        val tanque = if (geral.inicioMs > 0) null else consultar("SELECT km FROM viagem WHERE carro=? AND tipo='B' AND inicio=0 AND fim=?", carro, primeiro) { it.getDouble(0) }.firstOrNull()
-        val km = tanque ?: consultar("SELECT TOTAL(km) FROM viagem WHERE carro=? AND tipo='A' AND inicio>=? AND fim<=?", carro, geral.inicioMs, primeiro) { it.getDouble(0) }.first()
-        return minOf(km, geral.km)
+    /** Estados antigos não separavam os km rodados antes do primeiro preço, e o custo por km sairia baixo (RF-17). */
+    private fun completar(carro: Long, s: String): EstadoCarro {
+        val e = EstadoJson.ler(s)
+        if (EstadoJson.separaSemPreco(s)) return e
+        val primeiro = if (e.tanque.precoL > 0) primeiroPrecoMs(carro) else null
+        fun separar(t: Trip) = t.copy(kmSemPreco = if (primeiro == null) t.km else minOf(t.km, kmEntre(carro, t.inicioMs, primeiro, e.a)))
+        return e.copy(a = separar(e.a), b = separar(e.b), geral = separar(e.geral))
+    }
+
+    private fun separarHistorico(carro: Long) = deUmaVez {
+        val primeiro = primeiroPrecoMs(carro) ?: Long.MAX_VALUE
+        for (tipo in listOf("A", "B")) viagens(carro, tipo, Int.MAX_VALUE).forEach { v ->
+            val comeco = if (tipo == "A") v.comecoMs else v.trip.inicioMs
+            val km = if (v.fimMs <= primeiro) v.trip.km else minOf(v.trip.km, kmEntre(carro, comeco, primeiro, Trip()))
+            if (km > 0 && v.trip.kmSemPreco == 0.0) atualizarViagem(v.copy(trip = v.trip.copy(kmSemPreco = km)))
+        }
+    }
+
+    private fun primeiroPrecoMs(carro: Long): Long? =
+        consultar("SELECT MIN(t) FROM abastecimento WHERE carro=?", carro) { if (it.isNull(0)) null else it.getLong(0) }.firstOrNull()
+
+    /** Km rodados entre dois momentos: viagens inteiras e, das cortadas por um deles, as leituras gravadas. */
+    private fun kmEntre(carro: Long, de: Long, ate: Long, emCurso: Trip): Double {
+        if (de >= ate) return 0.0
+        // O tanque aberto na instalação e fechado nesse momento mede exatamente isso.
+        if (de == 0L) consultar("SELECT km FROM viagem WHERE carro=? AND tipo='B' AND inicio=0 AND fim=?", carro, ate) { it.getDouble(0) }.firstOrNull()?.let { return it }
+        fun leituras(i: Long, f: Long) = consultar("SELECT TOTAL(km) FROM amostra WHERE carro=? AND t > ? AND t <= ?", carro, i, f) { it.getDouble(0) }.first()
+        val gravadas = viagens(carro, "A", Int.MAX_VALUE).filter { it.fimMs > de && it.comecoMs <= ate }.sumOf { v ->
+            if (v.comecoMs >= de && v.fimMs <= ate) v.trip.km else minOf(v.trip.km, leituras(maxOf(de, v.comecoMs), minOf(ate, v.fimMs)))
+        }
+        return gravadas + if (emCurso.km > 0 && emCurso.inicioMs in 1 until ate) minOf(emCurso.km, leituras(maxOf(de, emCurso.inicioMs), ate)) else 0.0
     }
 
     fun salvarEstado(carro: Long, e: EstadoCarro) {
@@ -159,7 +168,7 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 3) {
             AbastecimentoSalvo(
                 it.getLong(0),
                 Abastecimento(it.getLong(1), it.getDouble(2), Combustivel.valueOf(it.getString(3)), it.getDouble(4), it.getInt(5) == 1, it.getDouble(6)),
-                it.getString(7)?.let(EstadoJson::ler),
+                it.getString(7)?.let { s -> completar(carro, s) },
             )
         }
 
