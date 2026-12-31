@@ -60,7 +60,9 @@ class TelaViagens(t: MainActivity) : Tela(t) {
         fun inicio(m: YearMonth) = m.atDay(1).atStartOfDay(zona).toInstant().toEpochMilli()
         fun noMes(ms: Long) = YearMonth.from(data(ms)) == mes
 
-        val andando = emAndamento() && noMes(Central.painel.a.inicioMs)
+        // Quem sai no dia 31 e passa da meia-noite continua vendo a viagem no topo. Ela só soma no mês em que começou.
+        val andando = emAndamento() && mes == esteMes
+        val somaAtual = emAndamento() && noMes(Central.painel.a.inicioMs)
         val semGravar = Historico.encerradaSemGravar(Central.painel.a, Central.ultimoMotorMs, System.currentTimeMillis())
         val lista = listOfNotNull(semGravar?.takeIf { noMes(it.comecoMs) }) + Central.banco.viagensEntre(id, inicio(mes), inicio(mes.plusMonths(1)))
         val primeiroMes = listOfNotNull(Central.banco.primeiraViagemMs(id), semGravar?.comecoMs).minOrNull()?.let { YearMonth.from(data(it)) } ?: esteMes
@@ -84,7 +86,7 @@ class TelaViagens(t: MainActivity) : Tela(t) {
             peso(coluna(4) { addView(texto("Em andamento", 18f, forte = true)); addView(sub) }); addView(kmL)
         })
         aoVivo = {
-            val a = Central.painel.a; val total = if (andando) soma + a else soma
+            val a = Central.painel.a; val total = if (somaAtual) soma + a else soma
             por(gasto, if (total.litros > 0 && total.custo <= 0) "–" else Formato.reais(total.custo, 0)); por(km, Formato.curto(total.km)); por(media, Formato.n(total.mediaKmL))
             sub.text = resumo("Desde ${hora(a.inicioMs)}", a); kmL.text = comUnidade(Formato.n(a.mediaKmL), "km/L", Tema.CLARO)
         }
@@ -119,7 +121,7 @@ class TelaViagens(t: MainActivity) : Tela(t) {
         if (salvos.isNotEmpty() || Central.painel.b.km >= 0.1) l.cheio(emUso(todos.first(), salvos))
 
         val custos = Historico.custos(todos, Central.carro.tanqueL)
-        l.cheio(if (custos.size >= 2) comparacao(custos) else vazio("Etanol ou gasolina?", "A comparação aparece quando você rodar um tanque inteiro com cada um."))
+        l.cheio(if (custos.size >= 2) comparacao(custos) else vazio("Etanol ou gasolina?", if (Central.carro.tanqueL == null) "Informe a capacidade do tanque em Ajustes para comparar." else "A comparação aparece quando você rodar um tanque inteiro com cada um."))
 
         if (anteriores.isEmpty()) {
             l.cheio(vazio("Tanques anteriores", if (salvos.any { it.dados.encheu }) "Este tanque entra aqui quando você encher o próximo." else "Registre um tanque cheio para começar a medir."))

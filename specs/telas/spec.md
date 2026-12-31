@@ -8,8 +8,8 @@ A tela tem duas abas, **Viagens** e **Tanques**. As regras ficam em `nucleo/trip
 
 ## Aba Viagens
 
-- **Resumo do mês:** gasto, km rodados e km/L. As setas vão do mês da primeira viagem até o mês atual. A viagem em andamento entra na soma.
-- **Em andamento:** aparece no topo enquanto o motor está ligado ou parou há até 30 min.
+- **Resumo do mês:** gasto, km rodados e km/L. As setas vão do mês da primeira viagem até o mês atual. A viagem em andamento entra na soma do mês em que começou.
+- **Em andamento:** aparece no topo do mês atual enquanto o motor está ligado ou parou há até 30 min, mesmo que a viagem tenha começado no mês anterior.
 - **Lista:** viagens agrupadas pelo dia em que começaram, com o total gasto no dia.
 - **Última viagem:** passados os 30 min, aparece na lista como encerrada, mesmo que o banco só a grave quando a próxima começar.
 - **Avaliação:** compara o km/L da viagem com a média do tanque em que ela começou.
@@ -34,11 +34,17 @@ Sem avaliação quando nenhum tanque cobre a viagem ou quando o resto do tanque 
 - **Etanol ou gasolina:** custo para rodar 100 km com cada combustível, do mais barato ao mais caro. Diferença menor que 1% é empate.
 - **Tanques anteriores:** combustível, período, km, km/L e custo por km.
 
-Entram na comparação só os tanques encerrados, com custo, de um único combustível e em que o abastecimento encheu ao menos metade da capacidade. Quem só completou o tanque ainda roda com o combustível anterior.
+Entram na comparação só os tanques que cumprem tudo isto:
+
+- estão encerrados, têm custo e usaram um único combustível;
+- foram abertos por um tanque cheio registrado, porque os km antes do primeiro abastecimento não têm preço;
+- esse tanque cheio colocou ao menos metade da capacidade, porque quem só completa ainda roda com o combustível anterior.
+
+Sem a capacidade cadastrada, não há comparação.
 
 ## Detalhe do tanque
 
-- Os mesmos números da viagem, comparados com a média dos tanques do mesmo combustível.
+- Os mesmos números da viagem, comparados com a média dos tanques do mesmo combustível que cumprem as duas últimas regras acima.
 - Consumo por dia ou, em tanques com mais de 31 dias, por semana.
 - Todos os abastecimentos do tanque, com o percentual de etanol gravado no dia (RF-20). Só o último pode ser corrigido ou excluído.
 
