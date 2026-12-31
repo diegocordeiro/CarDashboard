@@ -21,13 +21,25 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
     override fun onCreate(db: SQLiteDatabase) = Esquema.CRIAR.forEach(db::execSQL)
     override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) = Esquema.atualizar(antiga).forEach(db::execSQL)
 
-    private fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
+    /** Contas da manutenção de cada carro. */
+    val manutencao = BancoManutencao(this)
+
+    internal fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
 
     /** Grava tudo ou nada, para uma queda no meio não deixar os dados pela metade. */
     fun <T> deUmaVez(f: () -> T): T = writableDatabase.run {
         beginTransaction()
         try { f().also { setTransactionSuccessful() } } finally { endTransaction() }
+    }
+
+    /** Nada foi gravado ainda, em nenhum carro. */
+    fun vazio(): Boolean = consultar("SELECT EXISTS(SELECT 1 FROM viagem) + EXISTS(SELECT 1 FROM abastecimento) + EXISTS(SELECT 1 FROM servico) + EXISTS(SELECT 1 FROM plano)") { it.getInt(0) == 0 }.first()
+
+    /** Cópia íntegra em um arquivo só, mesmo com o app gravando (RF-30). */
+    fun copiarPara(f: java.io.File) {
+        f.delete()
+        writableDatabase.execSQL("VACUUM INTO ?", arrayOf(f.path))
     }
 
     // Carros
@@ -47,6 +59,7 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
     }
 
     fun excluirCarro(id: Long) = deUmaVez {
+        manutencao.excluirCarro(id)
         for (t in listOf("abastecimento", "viagem", "amostra")) writableDatabase.delete(t, "carro=?", arrayOf(id.toString()))
         writableDatabase.delete("carro", "id=?", arrayOf(id.toString()))
     }

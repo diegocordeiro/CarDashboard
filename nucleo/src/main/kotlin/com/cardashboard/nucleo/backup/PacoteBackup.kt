@@ -61,6 +61,16 @@ object PacoteBackup {
         z.finish(); z.flush()
     }
 
+    /** De quem é um arquivo que já existe, ou nulo se não for um backup. Serve para não gravar por cima de outro sem perguntar. */
+    fun espiar(entrada: InputStream): ResumoBackup? = try {
+        ZipInputStream(entrada.buffered()).let { z -> if (z.nextEntry?.name == RESUMO) linhas(z).takeIf { it["app"] == APP && it["criado"]?.toLongOrNull() != null }?.let(::resumo) else null }
+    } catch (_: IOException) { null }
+
+    private fun resumo(r: Map<String, String>) = ResumoBackup(
+        r.getValue("criado").toLong(), r["banco"]?.toIntOrNull() ?: 0, r["versao"].orEmpty(), r["aparelho"].orEmpty(), r["carro"].orEmpty(),
+        r["hodometro"]?.toDoubleOrNull(), r["notas"] == "true",
+    )
+
     /** Extrai para [pasta], que deve estar vazia, e confere tudo. Só devolve um backup completo e que esta versão do app entende. */
     fun abrir(entrada: InputStream, pasta: File, versaoBanco: Int): BackupAberto {
         var resumo: Map<String, String>? = null
@@ -104,13 +114,7 @@ object PacoteBackup {
         catch (e: EOFException) { throw BackupInvalido(ESTRAGADO, e) }
         val r = resumo ?: throw BackupInvalido(OUTRO)
         if (fim?.get("arquivos")?.toIntOrNull() != arquivos) throw BackupInvalido(ESTRAGADO)
-        return BackupAberto(
-            ResumoBackup(
-                r.getValue("criado").toLong(), r.getValue("banco").toInt(), r["versao"].orEmpty(), r["aparelho"].orEmpty(), r["carro"].orEmpty(),
-                r["hodometro"]?.toDoubleOrNull(), r["notas"] == "true",
-            ),
-            ajustes ?: throw BackupInvalido(ESTRAGADO), banco ?: throw BackupInvalido(ESTRAGADO), notas,
-        )
+        return BackupAberto(resumo(r), ajustes ?: throw BackupInvalido(ESTRAGADO), banco ?: throw BackupInvalido(ESTRAGADO), notas)
     }
 
     private fun conferir(r: Map<String, String>, versaoBanco: Int) {

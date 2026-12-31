@@ -51,9 +51,28 @@ class ObdTest {
             Pid.VELOCIDADE to ("410D3C" to 60.0), Pid.AR to ("410F41" to 25.0), Pid.MAF to ("411005E6" to 15.1),
             Pid.BORBOLETA to ("411133" to 20.0), Pid.NIVEL to ("412F33" to 20.0), Pid.AMBIENTE to ("414646" to 30.0), Pid.LAMBDA to ("41448000" to 1.0),
             Pid.TIPO_COMBUSTIVEL to ("415101" to 1.0), Pid.ETANOL to ("415233" to 20.0), Pid.VAZAO to ("415E0064" to 5.0),
+            Pid.DISTANCIA to ("41312710" to 10_000.0), Pid.HODOMETRO to ("41A6000A85C0" to 68_960.0),
         )
         assertEquals(Pid.entries.toSet(), casos.keys)
         casos.forEach { (p, c) -> assertEquals(p.name, c.second, p.valor(c.first)!!, 0.01) }
+    }
+
+    @Test fun `RF25 procura o hodometro no ultimo grupo de sensores`() {
+        // Cada grupo diz, no último bit, se existe o seguinte.
+        val pedidos = mutableListOf<String>()
+        fun carro(ate: Int) = ClienteElm(object : Canal {
+            override fun perguntar(comando: String): String {
+                pedidos += comando
+                val base = comando.drop(2).toInt(16)
+                return if (base < ate) "41%02X00000001>".format(base) else if (base == ate) "41%02X04000000>".format(base) else "NO DATA>"
+            }
+        })
+        assertTrue(0xA6 in carro(0xA0).declarados())
+        assertEquals(listOf("0100", "0120", "0140", "0160", "0180", "01A0"), pedidos)
+        // Um carro sem os últimos grupos não recebe consulta a mais.
+        pedidos.clear(); assertFalse(0xA6 in carro(0x40).declarados())
+        assertEquals(listOf("0100", "0120", "0140"), pedidos)
+        for (c in listOf(Pid.DISTANCIA, Pid.HODOMETRO)) assertTrue(PoliticaComandos.permitido(c.comando, false))
     }
 
     @Test fun `detecta PIDs declarados e VIN`() {

@@ -116,6 +116,8 @@ class ColetaService : Service() {
         @Volatile private var aberto: Closeable? = null
         private var telaMs = 0L
         private var ultimaFase = ""
+        /** Leu o motor ligado desde o último fim de viagem. */
+        private var andou = false
 
         fun iniciar() = thread(name = "coleta") {
             UMA_POR_VEZ.withLock { // a sessão anterior precisa soltar o leitor, que atende um por vez
@@ -180,12 +182,15 @@ class ColetaService : Service() {
                 else -> "Não consegui falar com o leitor. Feche o Car Scanner, ligue a ignição e confira se o leitor está encaixado."
             }
             if (fase == Fase.ESPERA) Central.gravar()
+            // Em carros que desligam o leitor junto com a ignição, o fim da viagem é ele sumir por um tempo.
+            val acabou = andou && !simulando && (fase == Fase.ESPERA || fase == Fase.PROCURANDO && (desdeMotorMs() ?: 0) > 10 * 60_000)
             Central.mudarConexao(when (fase) {
                 Fase.PROCURANDO -> Conexao.PROCURANDO
                 Fase.ESPERA -> Conexao.ESPERA
                 Fase.LENDO -> if (simulando) Conexao.SIMULACAO else Conexao.CONECTADO
             }, aviso)
             atualizarFora()
+            if (acabou) { andou = false; Rotina.fimDaViagem(this@ColetaService) }
             val resumo = fase.name + (erro?.let { ": ${it.message}" } ?: "")
             if (resumo != ultimaFase) { ultimaFase = resumo; Diario.anotar(resumo) }
         }
@@ -195,7 +200,7 @@ class ColetaService : Service() {
             Central.processar(l, simulando)
             if (agora() - telaMs > 3_000) { telaMs = agora(); atualizarFora() }
             if (simulando) Thread.sleep(250)
-            return Central.painel.estado.let { it != EstadoMotor.DESLIGADO && it != EstadoMotor.SEM_DADOS }
+            return Central.painel.estado.let { it != EstadoMotor.DESLIGADO && it != EstadoMotor.SEM_DADOS }.also { if (it) andou = true }
         }
 
         override fun entreLeituras(cliente: ClienteElm, leitor: String) {

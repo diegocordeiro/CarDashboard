@@ -19,7 +19,7 @@ Com a última revisão, o app cria um serviço sem peças nem valores, que pode 
 ## Hodômetro (RF-25)
 
 - Hodômetro = último valor informado + km medidos desde então. Usa o contador que nenhum botão zera.
-- Um serviço com a data de hoje também informa o hodômetro. Um serviço antigo não mexe nele.
+- Um serviço com a data de hoje também informa o hodômetro, a não ser que o valor caiba nas viagens de hoje: a oficina pode ter anotado antes delas. Um serviço antigo não mexe nele.
 - Viagens sem o leitor não são medidas. Para corrigir, o motorista toca no hodômetro, no alto da aba.
 - Ao registrar um serviço antigo, o app sugere o hodômetro daquele dia. Depois do último valor informado, desconta as viagens feitas desde então. Antes dele, estima em linha reta entre os valores conhecidos. Sem base para estimar, deixa em branco.
 

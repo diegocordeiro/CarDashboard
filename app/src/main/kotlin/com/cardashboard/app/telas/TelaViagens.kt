@@ -30,16 +30,7 @@ class TelaViagens(t: MainActivity) : Tela(t) {
     override fun montar(): View = tela.run {
         coluna(18) {
             cheio(titulo("Viagens"))
-            cheio(linha(4) {
-                background = forma(context, Tema.CARTAO); setPadding(dp(4), dp(4), dp(4), dp(4))
-                listOf("Viagens", "Tanques").forEachIndexed { i, s ->
-                    peso(texto(s, 18f, if (i == secao) Tema.fundo else Tema.suave, true).apply {
-                        gravity = Gravity.CENTER; minHeight = dp(48); isClickable = true; isFocusable = true; isSelected = i == secao
-                        if (i == secao) background = forma(context, Tema.texto, 10)
-                        setOnClickListener { secao = i; recarregar() }
-                    })
-                }
-            })
+            cheio(secoes(listOf("Viagens", "Tanques"), secao) { secao = it; recarregar() })
             if (secao == 0) viagens(this) else tanques(this)
         }
     }
@@ -193,13 +184,6 @@ class TelaViagens(t: MainActivity) : Tela(t) {
 
     // Peças da lista
 
-    private fun <T> lista(itens: List<T>, f: (T) -> View) = tela.run {
-        coluna {
-            background = forma(context, Tema.CARTAO, 16)
-            itens.forEachIndexed { i, x -> if (i > 0) cheio(divisoria(Tema.BOTAO, 0)); cheio(f(x)) }
-        }
-    }
-
     private fun item(titulo: String, sub: String, kmL: Double?, nota: String?, cor: Int, forte: Boolean, acao: () -> Unit) = tela.run {
         linha(12) {
             background = tocavel(null); setPadding(dp(16), dp(14), dp(16), dp(14)); isClickable = true; isFocusable = true; setOnClickListener { acao() }
@@ -208,13 +192,6 @@ class TelaViagens(t: MainActivity) : Tela(t) {
         }
     }
 
-    private fun vazio(titulo: String, sub: String) = tela.run {
-        coluna(6) { background = forma(context, Tema.fundo, 16, Tema.BOTAO); setPadding(dp(16), dp(16), dp(16), dp(16)); addView(texto(titulo, 19f, forte = true)); addView(texto(sub, 17f, Tema.suave)) }
-    }
-
-    private fun seta(s: String, descricao: String, ativa: Boolean, acao: () -> Unit) = tela.botaoSeta(s, descricao, Tema.LINHA, acao).apply { isEnabled = ativa; alpha = if (ativa) 1f else 0.35f }
-    /** Em uma coluna, cada texto ocupa a largura toda; quem alinha é o próprio texto. */
-    private fun alinhar(v: View, lado: Int) { val g = v as ViewGroup; for (i in 0 until g.childCount) (g.getChildAt(i) as TextView).gravity = lado }
     private fun por(v: View, s: String) { ((v as ViewGroup).getChildAt(0) as TextView).text = s }
     private fun resumo(antes: String?, t: Trip) = listOfNotNull(antes, "${Formato.curto(t.km)} km", if (t.custo > 0) Formato.reais(t.custo) else null).joinToString(" · ")
 

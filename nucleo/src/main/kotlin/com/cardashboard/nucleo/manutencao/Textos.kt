@@ -20,8 +20,13 @@ object Textos {
     fun diaMes(d: LocalDate): String = (if (d.dayOfMonth == 1) "1º" else "${d.dayOfMonth}") + " de ${mes(d)}"
     /** "nov. de 2026". Maio já é curto. */
     fun mesAno(d: LocalDate): String = mes(d).let { if (it.length <= 4) it else it.take(3) + "." } + " de ${d.year}"
+    /** Uma data estimada: o dia, se for logo; só o mês, se demorar. */
+    fun previsao(d: LocalDate, hoje: LocalDate): String = if (ChronoUnit.DAYS.between(hoje, d) <= 180) diaMes(d) else mesAno(d)
     fun maiuscula(s: String) = s.replaceFirstChar { it.titlecase(BR) }
-    fun minuscula(s: String) = s.replaceFirstChar { it.lowercase(BR) }
+    /** Para o meio de uma frase. Siglas, como "GNV", ficam como estão. */
+    fun minuscula(s: String) = if (s.getOrNull(1)?.isUpperCase() == true) s else s.replaceFirstChar { it.lowercase(BR) }
+    /** "Óleo do motor, filtro de óleo e velas". */
+    fun juntar(nomes: List<String>): String = nomes.distinct().mapIndexed { i, s -> if (i == 0) s else minuscula(s) }.let { l -> if (l.size < 2) l.joinToString() else l.dropLast(1).joinToString() + " e " + l.last() }
 
     private fun conta(n: Long, um: String, varios: String) = if (n == 1L) "1 $um" else "$n $varios"
     private fun falta(n: Long) = if (n == 1L) "Falta" else "Faltam"

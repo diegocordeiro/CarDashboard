@@ -61,6 +61,17 @@ class BackupTest {
         for (b in listOf(outro, "isto não é um zip".toByteArray(), ByteArray(0))) assertTrue(erro(b).contains("não é um backup"))
     }
 
+    @Test fun `RF30 reconhece um backup que ja existe no lugar escolhido`() {
+        fun espiar(b: ByteArray) = PacoteBackup.espiar(ByteArrayInputStream(b))
+        assertEquals(resumo, espiar(gerar()))
+        // Basta o começo: não é preciso baixar tudo para perguntar.
+        assertEquals(resumo, espiar(gerar().copyOf(2_000)))
+        // Um de versão mais nova também não pode ser apagado sem perguntar.
+        assertEquals(9, espiar(gerar(resumo.copy(versaoBanco = 9)))!!.versaoBanco)
+        val outro = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> z.putNextEntry(ZipEntry("resumo.txt")); z.write("app=Outro\ncriado=1".toByteArray()); z.closeEntry() } }.toByteArray()
+        for (b in listOf(ByteArray(0), "isto não é um zip".toByteArray(), outro, gerar().copyOf(40))) assertNull(espiar(b))
+    }
+
     @Test fun `RF30 nada e gravado fora da pasta`() {
         for (nome in listOf("notas/../../fora.jpg", "../fora.db", "/tmp/fora.jpg", "notas/a/b.jpg", "notas/x.exe")) {
             val inteiro = gerar()

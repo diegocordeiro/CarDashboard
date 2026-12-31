@@ -34,11 +34,9 @@ data class Prazo(
     private val pertoKm = faltamKm != null && faltamKm <= minOf(AVISO_KM, limiteKm!! / 2)
     private val pertoTempo = faltamDias != null && faltamDias <= minOf(AVISO_DIAS, diasTotais!! / 2)
 
-    val etapa: Etapa = when {
-        passouKm || passouTempo -> Etapa.PASSOU
-        pertoKm || pertoTempo -> Etapa.PERTO
-        else -> Etapa.EM_DIA
-    }
+    val etapaKm: Etapa = if (passouKm) Etapa.PASSOU else if (pertoKm) Etapa.PERTO else Etapa.EM_DIA
+    val etapaTempo: Etapa = if (passouTempo) Etapa.PASSOU else if (pertoTempo) Etapa.PERTO else Etapa.EM_DIA
+    val etapa: Etapa = maxOf(etapaKm, etapaTempo)
 
     /** Dia provável de chegar ao limite de km. */
     private val previstoKm: LocalDate? =

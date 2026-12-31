@@ -33,9 +33,13 @@ object Manutencao {
     fun hodometro(ultima: LeituraHodometro?, rodadoKm: Double): Double? =
         ultima?.let { floor(it.hodometroKm + (rodadoKm - it.rodadoKm).coerceAtLeast(0.0) + 1e-6) }
 
-    /** Só um serviço de hoje diz quanto o painel marca agora. */
-    fun leituraDe(s: Servico, hoje: LocalDate, agoraMs: Long, rodadoKm: Double): LeituraHodometro? =
-        if (s.dia == hoje) LeituraHodometro(agoraMs, s.hodometroKm, rodadoKm) else null
+    /**
+     * Só um serviço de hoje pode corrigir o que o painel marca agora. Um valor que cabe nas viagens de hoje não corrige:
+     * a oficina pode ter anotado o hodômetro antes delas.
+     */
+    fun leituraDe(s: Servico, hoje: LocalDate, agoraMs: Long, rodadoKm: Double, calculadoKm: Double?, rodouHojeKm: Double): LeituraHodometro? =
+        if (s.dia != hoje || calculadoKm != null && s.hodometroKm <= calculadoKm && s.hodometroKm >= calculadoKm - rodouHojeKm - 1) null
+        else LeituraHodometro(agoraMs, s.hodometroKm, rodadoKm)
 
     /** Motivo para o motorista conferir o hodômetro digitado, ou nulo se está coerente. */
     fun conferir(novo: Servico, outros: List<Servico>, agoraKm: Double?): String? {
@@ -74,11 +78,14 @@ object Manutencao {
     fun chave(nome: String): String =
         Normalizer.normalize(nome.trim().lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("\\s+"), " ")
 
+    /** A última de cada peça, acompanhada ou não. Se um serviço tem a mesma peça duas vezes, vale a acompanhada. */
+    fun emUso(servicos: List<Servico>, hodometroKm: Double, hoje: LocalDate, ritmoKmDia: Double? = null): List<PecaEmUso> =
+        servicos.sortedWith(ORDEM.reversed()).flatMap { s -> s.pecas.sortedByDescending { it.acompanhar }.map { it to s } }.distinctBy { chave(it.first.nome) }
+            .map { (p, s) -> PecaEmUso(p, s, Prazo(s.dia, hoje, (hodometroKm - s.hodometroKm).coerceAtLeast(0.0), p.limiteKm, p.limiteMeses, ritmoKmDia)) }
+
     /** As peças acompanhadas, da mais perto do limite para a mais longe. As sem limite ficam no fim, da mais rodada para a menos. */
     fun desgaste(servicos: List<Servico>, hodometroKm: Double, hoje: LocalDate, ritmoKmDia: Double? = null): List<PecaEmUso> =
-        servicos.sortedWith(ORDEM.reversed()).flatMap { s -> s.pecas.map { it to s } }.distinctBy { chave(it.first.nome) }
-            .filter { it.first.acompanhar }
-            .map { (p, s) -> PecaEmUso(p, s, Prazo(s.dia, hoje, (hodometroKm - s.hodometroKm).coerceAtLeast(0.0), p.limiteKm, p.limiteMeses, ritmoKmDia)) }
+        emUso(servicos, hodometroKm, hoje, ritmoKmDia).filter { it.peca.acompanhar }
             .sortedWith(compareByDescending<PecaEmUso> { it.prazo.etapa }.thenByDescending { it.prazo.fracao ?: -1.0 }.thenByDescending { it.prazo.rodouKm })
 
     /** Todas as trocas de uma peça, da mais nova para a mais antiga. */
@@ -93,6 +100,13 @@ object Manutencao {
     }
 
     // Formulário (RF-24)
+
+    /** Quantos km rodou a peça que [novo] tira do carro, ou nulo se for a primeira. */
+    fun substitui(nome: String, novo: Servico, servicos: List<Servico>): Double? {
+        val k = chave(nome)
+        val antes = servicos.filter { it.id != novo.id && ORDEM.compare(it, novo.copy(id = Long.MAX_VALUE)) < 0 && it.pecas.any { p -> chave(p.nome) == k } }.maxWithOrNull(ORDEM)
+        return antes?.let { (novo.hodometroKm - it.hodometroKm).coerceAtLeast(0.0) }
+    }
 
     private val COMUNS = listOf(
         "Óleo do motor", "Filtro de óleo", "Filtro de ar", "Filtro de cabine", "Filtro de combustível", "Pastilhas dianteiras", "Pastilhas traseiras",

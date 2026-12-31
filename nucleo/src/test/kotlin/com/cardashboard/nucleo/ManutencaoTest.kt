@@ -53,8 +53,14 @@ class ManutencaoTest {
 
     @Test fun `RF25 so o servico de hoje corrige o hodometro`() {
         val s = servico("2027-07-17", 69_010.0)
-        assertEquals(LeituraHodometro(5, 69_010.0, 7_640.0), Manutencao.leituraDe(s, hoje, 5, 7_640.0))
-        assertNull(Manutencao.leituraDe(s.copy(dia = hoje.minusDays(1)), hoje, 5, 7_640.0))
+        fun leitura(x: Servico, calculado: Double? = agora, rodouHoje: Double = 0.0) = Manutencao.leituraDe(x, hoje, 5, 7_640.0, calculado, rodouHoje)
+        assertEquals(LeituraHodometro(5, 69_010.0, 7_640.0), leitura(s))
+        assertNull(leitura(s.copy(dia = hoje.minusDays(1))))
+        assertNotNull("sem valor anterior, qualquer um serve", leitura(s, null))
+        // A oficina anotou 68.930 km de manhã, e o carro já rodou 40 km hoje: o painel não está errado.
+        assertNull(leitura(s.copy(hodometroKm = 68_930.0), rodouHoje = 40.0))
+        assertNull("só confirmou o valor calculado", leitura(s.copy(hodometroKm = agora)))
+        assertNotNull(leitura(s.copy(hodometroKm = 68_900.0), rodouHoje = 40.0))
     }
 
     @Test fun `RF24 sugere o hodometro de um dia passado`() {
@@ -92,6 +98,14 @@ class ManutencaoTest {
         assertNull("corrigir um serviço não o compara com ele mesmo", Manutencao.conferir(servicos[3].copy(hodometroKm = 60_100.0), servicos, agora))
     }
 
+    @Test fun `RF24 mostra quanto rodou a peca que esta saindo`() {
+        val novo = Servico(0, hoje, 68_960.0, true)
+        assertEquals(9_010.0, Manutencao.substitui("oleo do motor", novo, servicos)!!, 0.0)
+        assertNull(Manutencao.substitui("Velas", novo, servicos))
+        assertEquals("um serviço antigo tirou a peça que estava no carro na época", 790.0, Manutencao.substitui("Óleo do motor", novo.copy(dia = d("2026-01-01"), hodometroKm = 51_000.0), servicos)!!, 0.0)
+        assertEquals("ao corrigir, compara com a troca anterior", 9_740.0, Manutencao.substitui("Óleo do motor", servicos[3], servicos)!!, 0.0)
+    }
+
     // Revisão
 
     @Test fun `RF26 revisao vence no que vier primeiro`() {
@@ -99,6 +113,7 @@ class ManutencaoTest {
         val p = Manutencao.proximaRevisao(plano, servicos, agora, hoje, ritmo)
         assertEquals(9_010.0, p.rodouKm, 0.0); assertEquals(990.0, p.faltamKm!!, 0.0); assertEquals(8, p.meses); assertEquals(d("2027-11-14"), p.vence)
         assertTrue(p.porKm); assertEquals(Etapa.PERTO, p.etapa); assertEquals("Faltam 990 km", Textos.falta(p))
+        assertEquals("cada barra tem a cor do seu limite", listOf(Etapa.PERTO, Etapa.EM_DIA), listOf(p.etapaKm, p.etapaTempo))
         assertTrue("${p.provavel}", p.provavel!! in d("2027-08-05")..d("2027-08-14"))
         assertEquals("Aos 69.950 km ou em 14/11/2027", Textos.vencimento(59_950.0, p))
         // Quem roda pouco chega antes no prazo.
