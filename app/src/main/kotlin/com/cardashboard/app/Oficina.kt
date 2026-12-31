@@ -53,7 +53,7 @@ class Oficina(val carro: Carro) {
     fun noTempoSem(servico: Long): HodometroNoTempo? = hodometroKm?.let { HodometroNoTempo(leituras.filter { l -> servico == 0L || l.servico != servico }, servicos.filter { s -> s.id != servico }, rodadas, it, hoje, zona) }
 
     /** O que o app calcula para a hora de um serviço, para conferir o hodômetro dele. */
-    fun momento(s: Servico): Momento = Manutencao.momento(s, leituras, rodadoKm, System.currentTimeMillis(), zona, ::rodouDesdeKm)
+    fun momento(s: Servico): Momento = Manutencao.momento(s, servicos, leituras, rodadoKm, System.currentTimeMillis(), zona, ::rodouDesdeKm)
 
     val ultimaLeitura get() = leituras.lastOrNull()
     fun dia(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zona).toLocalDate()

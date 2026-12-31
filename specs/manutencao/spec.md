@@ -20,7 +20,7 @@ Com a última revisão, o app cria um serviço sem peças nem valores, que pode 
 
 - Hodômetro = último valor informado + km medidos desde então. Usa o contador que nenhum botão zera.
 - Um serviço com a data de hoje também informa o hodômetro, a não ser que o valor caiba nas viagens de hoje: a oficina pode ter anotado antes delas.
-- Um serviço lançado em outro dia só mexe no hodômetro se marcar mais do que o app calcula para aquele dia: houve viagens sem o leitor. O app pede para conferir antes. Se o motorista leu o painel depois do serviço, vale o painel.
+- Um serviço lançado em outro dia só mexe no hodômetro se marcar mais do que o app calcula para aquele dia: houve viagens sem o leitor. O app pede para conferir antes. Se o motorista leu o painel depois do serviço, vale o painel. A ordem em que os serviços são lançados não muda o resultado.
 - Corrigir um serviço só mexe no hodômetro se a data ou os km dele mudarem. Excluir o serviço desfaz o que ele informou.
 - Viagens sem o leitor não são medidas. Para corrigir, o motorista toca no hodômetro, no alto da aba.
 - Ao registrar um serviço antigo, o app sugere o hodômetro daquele dia. Depois do último valor informado, desconta as viagens feitas desde então. Antes dele, estima em linha reta entre os valores conhecidos. Um valor digitado errado e corrigido depois não entra na conta. Sem base para estimar, deixa em branco.
