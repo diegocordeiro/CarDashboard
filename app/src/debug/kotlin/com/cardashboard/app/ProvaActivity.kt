@@ -53,9 +53,10 @@ open class ProvaActivity : Activity() {
         setContentView(l)
     }
     private fun alimentar() { val t = System.currentTimeMillis(); for (i in 0..8) Central.processar(Leitura(t - 8000 + i * 1000L, 70.0, 2000.0, mafGs = 12.0, lambda = 1.0, arC = 38.0 + i, cargaPct = 40.0, estadoInjecao = 2), false) }
+    private lateinit var host: AppWidgetHost // em campo: o sistema só guarda uma referência fraca
     private fun widget() {
         alimentar()
-        val host = AppWidgetHost(this, 7); host.startListening(); val g = AppWidgetManager.getInstance(this); val cn = ComponentName(this, ConsumoWidget::class.java)
+        host = AppWidgetHost(this, 7); host.startListening(); val g = AppWidgetManager.getInstance(this); val cn = ComponentName(this, ConsumoWidget::class.java)
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF777777.toInt()); setPadding(20, 90, 20, 0) }
         val d = resources.displayMetrics.density
         for ((w, a) in listOf(274 to 296, 160 to 160, 340 to 230)) {
