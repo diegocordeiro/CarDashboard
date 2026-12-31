@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.cardashboard.nucleo.contratos.EstadoMotor
@@ -142,7 +143,10 @@ object Desenho {
             c.drawText(s, esq, base, p)
         }
         val vao = ((h - 330f) / 2).coerceAtMost(60f)
-        texto(x.numero, 0f, 118f, 160f, cores.de(x.papel), true, w)
+        // O sinal de grau sobe mais que os algarismos; o tamanho cede para nada ser cortado no topo.
+        p.typeface = Fontes.forte(ctx); p.textSize = 160f
+        val topo = Rect().also { p.getTextBounds(x.numero, 0, x.numero.length, it) }.top
+        texto(x.numero, 0f, 118f, if (topo < -116) 160f * 116 / -topo else 160f, cores.de(x.papel), true, w)
         texto(x.unidade, 2f, 160f, 32f, cores.suave, false, w)
         x.medidor?.let { medidor(c, RectF(0f, 192f + vao, w, 236f + vao), it, cores, p, folga = 8f, marca = 5f) }
         val col = w / x.valores.size.coerceAtLeast(1)

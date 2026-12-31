@@ -11,16 +11,21 @@ def seguro(f):
 def a1(): prova('imagens','1'); foto('1-imagens',520)
 def a2(): prova('imagens','2'); pass
 def a3(): prova('cartao'); time.sleep(12)
+def vista(): return re.findall(r'name="vista" value="(\d)"',adb('shell',f'run-as {P} cat shared_prefs/config.xml'))
 def a4():
-    prova('widget'); foto('3-widget',420); adb('shell','input tap 420 200'); time.sleep(2); pass
-    x=[b for t,b in nos() if t.startswith('Temperatura do ar')]; relato.append(f'botoes do ar no widget: {x}')
-    if x: b=x[0]; adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(2); foto('5-widget-ar',300)
+    prova('widget'); time.sleep(3)
+    for nome,qual in (('Temperatura do ar',0),('Tanque',1),('Total',0),('Temperatura do ar',1)):
+        x=[b for t,b in nos() if t==nome]; b=x[qual]; antes=vista(); t0=time.time(); adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); 
+        while vista()==antes and time.time()-t0<30: time.sleep(.3)
+        time.sleep(1.5); tela_=[t for t,_ in nos() if ': ' in t][:3]; relato.append(f'toque em {nome} {b}: {antes} -> {vista()} em {time.time()-t0-1.5:.1f} s | {tela_}')
+    foto('5-widget-ar',420)
+    x=[b for t,b in nos() if 'Toque para trocar' in t]; relato.append(f'pequeno {x}'); b=x[0]; antes=vista(); adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)); time.sleep(6); relato.append(f'toque no pequeno: {antes} -> {vista()}'); foto('6-widget-pequeno',300)
 def a5():
     adb('shell','am','force-stop',P); abrir(); time.sleep(1); foto('6-agora',420); relato.append(' | '.join(textos())); adb('shell','input swipe 540 1900 540 700 300'); time.sleep(1)
     tocar('Zerar',0); time.sleep(1); relato.append('zerar: '+' | '.join(textos())[:200]); tocar('Desfazer'); time.sleep(1); tocar('DESFAZER') if any(t=='DESFAZER' for t in textos()) else None
 def a6():
     tocar('Ajustes'); adb('shell','input swipe 540 1900 540 700 300'); time.sleep(1); tocar('Simular um carro'); time.sleep(40); b=(180,2400); adb('shell','input tap 180 2380'); time.sleep(2); foto('8-simulacao',380)
-for f in (a1,a2,a4,a5,a6): seguro(f)
+for f in (a4,): seguro(f)
 relato.append(adb('logcat','-d','-s','PROVA:I').replace('\r','')[-9000:])
 d=(adb('shell','am','force-stop',P),subprocess.run(f'adb exec-out run-as {P} cat databases/consumo.db > z.db; adb exec-out run-as {P} cat databases/consumo.db-wal > z.db-wal; [ -s z.db-wal ] || rm -f z.db-wal',shell=True),sqlite3.connect('z.db'))[2]
 relato.append('geral '+str(json.loads(d.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0])['geral'])+' antes do primeiro: '+str(d.execute("SELECT TOTAL(km) FROM viagem WHERE tipo='A' AND fim<=(SELECT MIN(t) FROM abastecimento)").fetchone()))
