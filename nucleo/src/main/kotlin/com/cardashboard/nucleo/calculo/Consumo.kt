@@ -19,6 +19,9 @@ object Mistura {
     /** A proporção ar-combustível é por massa, por isso pondera pela densidade. */
     fun afr(e: Double) =
         (AFR_GASOLINA * DENS_GASOLINA * (1 - e) + AFR_ETANOL * DENS_ETANOL * e) / densidadeGL(e)
+
+    /** Gramas de ar que queimam um litro da mistura. */
+    fun arPorLitro(e: Double) = afr(e) * densidadeGL(e)
 }
 
 data class Vazao(val litrosHora: Double?, val formula: Formula, val estado: EstadoMotor)
@@ -58,7 +61,7 @@ object CalculadoraConsumo {
 
     private fun porAr(arGs: Double, l: Leitura, e: Double): Double {
         val lambda = l.lambda?.takeIf { it in 0.5..1.5 } ?: 1.0
-        return arGs * 3600 / (lambda * Mistura.afr(e) * Mistura.densidadeGL(e))
+        return arGs * 3600 / (lambda * Mistura.arPorLitro(e))
     }
 
     private fun arPorPressao(l: Leitura, rpm: Double, cilindradaL: Double): Double? {

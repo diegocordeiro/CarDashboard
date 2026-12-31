@@ -169,6 +169,7 @@ class ColetaService : Service() {
             aberto?.close()
             aberto = null
             Central.testeProgresso = null
+            Central.testePedido = false // senão o teste começaria sozinho na próxima conexão, talvez com o carro andando
         }
 
         override fun mudou(fase: Fase, erro: IOException?) {

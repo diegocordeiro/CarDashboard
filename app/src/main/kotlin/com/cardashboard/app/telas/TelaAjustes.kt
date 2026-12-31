@@ -110,6 +110,7 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
 }
 
 class TelaCarro(t: MainActivity, private var carro: Carro) : Tela(t) {
+    override val temCampos = true
     private val nome = t.campo("Nome", carro.nome, numero = false)
     private val tanque = t.campo("Capacidade do tanque (litros)", carro.tanqueL?.let { Formato.curto(it) } ?: "")
     private val motor = t.campo("Motor (litros, ex.: 2,0)", if (carro.id == 0L) "" else Formato.n(carro.cilindradaL))
@@ -141,6 +142,8 @@ class TelaCarro(t: MainActivity, private var carro: Carro) : Tela(t) {
         val cil = motor.second.numero(); val k = ajuste.second.numero(); val f = distancia.second.numero()
         when {
             n.isEmpty() || (n == Central.CARRO_SIMULADO && carro.nome != n) -> nome.second.error = "Informe um nome"
+            // Com outro nome, os dados falsos passariam por dados de um carro real.
+            carro.nome == Central.CARRO_SIMULADO && n != carro.nome -> nome.second.error = "O carro da simulação não muda de nome"
             cap != null && cap !in 10.0..300.0 -> tanque.second.error = "Entre 10 e 300 litros"
             cil == null || cil !in 0.5..10.0 -> motor.second.error = "Entre 0,5 e 10 litros"
             k == null || k !in 0.5..2.0 -> ajuste.second.error = "Entre 0,5 e 2"

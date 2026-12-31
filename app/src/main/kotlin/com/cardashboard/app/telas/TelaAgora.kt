@@ -60,7 +60,7 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         }
         fun por(v: View, a: String, b: String? = null) { val l = v as android.view.ViewGroup; (l.getChildAt(0) as TextView).text = a; b?.let { (l.getChildAt(1) as TextView).text = it } }
         por(media, Formato.n(x.mediaKmL)); por(litros, Formato.curto(x.litros)); por(km, Formato.curto(x.km))
-        por(custo, Formato.reais(x.custo), "${Formato.reais(x.custoPorKm)} por km")
+        if (x.custo > 0) por(custo, Formato.reais(x.custo), "${Formato.reais(x.custoPorKm)} por km") else por(custo, "–", if (x.km < 0.1) "custo" else "custo, sem preço")
         autonomia.text = Formato.autonomia(p)?.let { "≈ $it km" } ?: "–"
         mistura.text = "Etanol no tanque: ${Formato.n(p.etanolPct, 0)}% (${p.origemMistura.nome})" +
             (if (p.misturaDivergente) "\nO carro informa ${Formato.n(p.etanolLidoPct, 0)}%, diferente da estimativa." else "") +

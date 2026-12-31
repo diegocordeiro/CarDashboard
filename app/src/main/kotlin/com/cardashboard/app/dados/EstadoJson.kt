@@ -5,6 +5,7 @@ import com.cardashboard.nucleo.calculo.Tanque
 import com.cardashboard.nucleo.contratos.Trip
 import com.cardashboard.nucleo.trips.ConferenciaEtanol
 import com.cardashboard.nucleo.trips.EstadoCarro
+import com.cardashboard.nucleo.trips.Medido
 import org.json.JSONObject
 
 object EstadoJson {
@@ -13,6 +14,8 @@ object EstadoJson {
         put("tanque", JSONObject().apply { putOpt("litros", e.tanque.litros); put("etanol", e.tanque.etanolFracao); put("preco", e.tanque.precoL) })
         putOpt("motor", e.ultimoMotorMs); put("referencia", e.temReferencia); put("parciais", e.parciaisL)
         put("confianca", e.confiancaEtanol.name); putOpt("etanolLido", e.etanolLidoPct)
+        e.medido?.let { put("medido", JSONObject().put("bruto", it.brutoL).put("ar", it.ar).put("direto", it.diretoL)) }
+        putOpt("referenciaBruto", e.referenciaBrutoL)
         e.conferenciaEtanol?.let { put("conferencia", JSONObject().put("carro", it.carroAntes).put("estimado", it.estimadoAntes).put("km", it.kmRodado)) }
     }.toString()
 
@@ -21,8 +24,10 @@ object EstadoJson {
         val geral = trip(getJSONObject("geral"))
         EstadoCarro(
             a = trip(getJSONObject("a")), b = trip(getJSONObject("b")), geral = geral,
-            // Estados gravados por versões antigas não têm o contador.
+            // Estados gravados por versões antigas não têm os contadores.
             rodado = optJSONObject("rodado")?.let(::trip) ?: geral,
+            medido = optJSONObject("medido")?.let { Medido(it.getDouble("bruto"), it.getDouble("ar"), it.getDouble("direto")) },
+            referenciaBrutoL = numero("referenciaBruto"),
             tanque = Tanque(t.numero("litros"), t.getDouble("etanol"), t.getDouble("preco")),
             ultimoMotorMs = if (has("motor")) getLong("motor") else null,
             temReferencia = getBoolean("referencia"), parciaisL = getDouble("parciais"),
