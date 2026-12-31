@@ -366,6 +366,23 @@ class MotorTest {
         }
     }
 
+    @Test fun `RF14 parar ligado e zerar o B antes de rodar nao impede refazer os litros`() {
+        val certo = Abastecimento(700_000, 40.0, Combustivel.ETANOL, 3.99, true, 100.0)
+        for (km in 1..60) {
+            fun dirigir(a: Abastecimento): Pair<EstadoCarro, MotorConsumo> {
+                val m = MotorConsumo(carro, EstadoCarro(b = Trip(300.0, 35.0, 200.0, 1), geral = Trip(900.0, 100.0, 600.0), tanque = Tanque(20.0, 0.32, 6.0)))
+                m.rodar(1000, 300); val antes = m.estado; m.abastecer(a)
+                for (i in 0..60) m.processar(l(800_000 + i * 1000L, 0.0, 3.0, 750.0))
+                m.zerar(TipoTrip.B, 861_000); m.rodar(870_000, km * 60)
+                return antes to m
+            }
+            val x = dirigir(certo).second
+            val (antes, y) = dirigir(certo.copy(combustivel = Combustivel.GASOLINA, etanolPct = 32.0))
+            y.corrigirAbastecimento(antes, certo, certo.tMs)
+            iguais("$km km B", x.painel.b, y.painel.b)
+        }
+    }
+
     @Test fun `RF14 contadores perdidos por uma versao antiga nao estragam os litros`() {
         // Instalou um APK sem os contadores depois de abastecer: eles recomeçam do zero no estado atual.
         val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0))); m.rodar(1000, 3600)
