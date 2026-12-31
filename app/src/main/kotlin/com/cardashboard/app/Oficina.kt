@@ -10,6 +10,7 @@ import com.cardashboard.nucleo.manutencao.Etapa
 import com.cardashboard.nucleo.manutencao.HodometroNoTempo
 import com.cardashboard.nucleo.manutencao.ItemAviso
 import com.cardashboard.nucleo.manutencao.Manutencao
+import com.cardashboard.nucleo.manutencao.Momento
 import com.cardashboard.nucleo.manutencao.PecaEmUso
 import com.cardashboard.nucleo.manutencao.Prazo
 import com.cardashboard.nucleo.manutencao.Rodada
@@ -24,11 +25,12 @@ class Oficina(val carro: Carro) {
     private val emUso = carro.id == Central.carro.id
     private val estado by lazy { if (emUso) null else Central.banco.estado(carro.id) }
     private val leituras = Central.banco.manutencao.leituras(carro.id)
+    private val rodadoKm = if (emUso) Central.rodadoKm else estado?.rodado?.km ?: 0.0
 
     val plano: PlanoRevisao? = Central.banco.manutencao.plano(carro.id)
     val servicos: List<Servico> = Central.banco.manutencao.servicos(carro.id)
     /** Km no painel do carro, ou nulo até o motorista informar. */
-    val hodometroKm: Double? = Manutencao.hodometro(leituras.lastOrNull(), if (emUso) Central.rodadoKm else estado?.rodado?.km ?: 0.0)
+    val hodometroKm: Double? = Manutencao.hodometro(leituras.lastOrNull(), rodadoKm)
 
     /** As viagens gravadas e a atual, que o banco só recebe quando a próxima começa. */
     val rodadas: List<Rodada> by lazy {
@@ -48,7 +50,10 @@ class Oficina(val carro: Carro) {
     val custos by lazy { Custos(rodadas, servicos) }
     val noTempo: HodometroNoTempo? by lazy { noTempoSem(0) }
     /** O mesmo sem contar com um serviço, para estimar o hodômetro dele em outra data. */
-    fun noTempoSem(servico: Long): HodometroNoTempo? = hodometroKm?.let { HodometroNoTempo(leituras, servicos.filter { s -> s.id != servico }, rodadas, it, hoje, zona) }
+    fun noTempoSem(servico: Long): HodometroNoTempo? = hodometroKm?.let { HodometroNoTempo(leituras.filter { l -> servico == 0L || l.servico != servico }, servicos.filter { s -> s.id != servico }, rodadas, it, hoje, zona) }
+
+    /** O que o app calcula para a hora de um serviço, para conferir o hodômetro dele. */
+    fun momento(s: Servico): Momento = Manutencao.momento(s, leituras, rodadoKm, System.currentTimeMillis(), zona, ::rodouDesdeKm)
 
     val ultimaLeitura get() = leituras.lastOrNull()
     fun dia(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zona).toLocalDate()

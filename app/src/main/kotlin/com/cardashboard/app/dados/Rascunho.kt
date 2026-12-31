@@ -23,6 +23,11 @@ class Rascunho(val carro: Long, val id: Long, var revisao: Boolean, var dia: Loc
     /** Veio do que estava guardado, e o motorista ainda não mexeu nele. */
     var retomado = false
 
+    val chave get() = chave(carro, id)
+
+    /** Os dois partiram do mesmo serviço gravado. Se ele mudou depois, o que estava pela metade não vale mais. */
+    fun mesmoComeco(outro: Rascunho) = original == outro.original
+
     /** O motorista alterou alguma coisa. */
     val mudou get() = conteudo().toString() != original
     val notas: Set<String> get() = (pecas.map { it.nota } + notaComum + peca?.nota).filterNotNull().toSet()
@@ -32,6 +37,9 @@ class Rascunho(val carro: Long, val id: Long, var revisao: Boolean, var dia: Loc
     fun texto(): String = conteudo().put("carro", carro).put("id", id).put("sugerido", sugerido).putOpt("comum", notaComum).put("original", original).putOpt("peca", peca?.json()).toString()
 
     companion object {
+        /** Um serviço novo tem [id] zero. */
+        fun chave(carro: Long, id: Long) = "$carro.$id"
+
         /** Nulo se não houver rascunho ou se ele for de um formato que esta versão não entende. */
         fun ler(s: String?): Rascunho? = try {
             s?.let(::JSONObject)?.let { j ->

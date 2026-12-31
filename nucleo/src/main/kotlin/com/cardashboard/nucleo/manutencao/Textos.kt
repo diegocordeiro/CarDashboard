@@ -65,7 +65,11 @@ object Textos {
 
     /** O que passou ou quando o primeiro limite deve chegar. Nulo se não há como saber. */
     fun detalhe(p: Prazo): String? = if (p.etapa == Etapa.PASSOU) (if (p.porKm) andamento(p) else prazo(p))
-        else p.provavel?.let { if (p.provavelPorKm) "No seu ritmo, por volta de ${previsao(it, p.hoje)}" else prazo(p) }
+        else p.provavel?.let {
+            // O destaque pode ser o de um limite, e o outro chegar antes.
+            if (p.provavelPorKm) "No seu ritmo, ${if (p.porKm) "" else "os km chegam antes, "}por volta de ${previsao(it, p.hoje)}"
+            else if (p.porKm && p.ritmoKmDia != null) "O prazo de ${conta(p.limiteMeses!!.toLong(), "mês", "meses")} termina antes, em ${data(it)}" else prazo(p)
+        }
 
     /** "Aos 69.950 km ou em 14/11/2027". */
     fun vencimento(p: Prazo): String =

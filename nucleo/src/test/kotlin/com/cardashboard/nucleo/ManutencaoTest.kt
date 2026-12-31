@@ -51,25 +51,54 @@ class ManutencaoTest {
         assertNull(Manutencao.hodometro(null, 140.0))
     }
 
-    @Test fun `RF25 so o servico de hoje corrige o hodometro`() {
-        val s = servico("2027-07-17", 69_010.0)
-        fun leitura(x: Servico, calculado: Double? = agora, rodouHoje: Double = 0.0) = Manutencao.leituraDe(x, hoje, 5, 7_640.0, calculado, rodouHoje, 0.0)
-        assertEquals(LeituraHodometro(5, 69_010.0, 7_640.0), leitura(s))
-        assertNull(leitura(s.copy(dia = hoje.minusDays(1), hodometroKm = 68_500.0)))
-        assertNotNull("sem valor anterior, qualquer um serve", leitura(s, null))
+    // O app mediu 40 km hoje, 50 ontem e 60 anteontem, que somam 7.640 desde o começo.
+    private val agoraMs = ms("2027-07-17") + 6 * 3_600_000L
+    private fun novo(dia: String, km: Double) = Servico(0, d(dia), km, false)
+    private fun desde(dia: LocalDate) = listOf(hoje to 40.0, hoje.minusDays(1) to 50.0, hoje.minusDays(2) to 60.0, hoje.minusDays(60) to 7_490.0).filter { it.first >= dia }.sumOf { it.second }
+    private fun momento(s: Servico, vararg l: LeituraHodometro) = Manutencao.momento(s, l.toList(), 7_640.0, agoraMs, zona, ::desde)
+    /** Um hodômetro que hoje dá 68.960 km. */
+    private val informado = LeituraHodometro(ms("2027-07-01"), 68_460.0, 7_140.0)
+
+    @Test fun `RF25 so um servico de hoje que nao cabe nas viagens corrige o hodometro`() {
+        val s = novo("2027-07-17", 69_010.0)
+        fun leitura(km: Double) = s.copy(hodometroKm = km).let { Manutencao.leituraDe(it, momento(it, informado)) }
+        assertEquals(LeituraHodometro(agoraMs, 69_010.0, 7_640.0, 0), leitura(69_010.0))
+        assertNull(leitura(68_960.0))
         // A oficina anotou 68.930 km de manhã, e o carro já rodou 40 km hoje: o painel não está errado.
-        assertNull(leitura(s.copy(hodometroKm = 68_930.0), rodouHoje = 40.0))
-        assertNull("só confirmou o valor calculado", leitura(s.copy(hodometroKm = agora)))
-        assertNotNull(leitura(s.copy(hodometroKm = 68_900.0), rodouHoje = 40.0))
+        assertNull(leitura(68_930.0))
+        assertNotNull(leitura(68_900.0))
+        assertNotNull("sem valor anterior, qualquer um serve", Manutencao.leituraDe(s, momento(s)))
+        assertNull("mas não o de outro dia", s.copy(dia = hoje.minusDays(1)).let { Manutencao.leituraDe(it, momento(it)) })
     }
 
-    @Test fun `RF25 um servico antigo com mais km que o calculado corrige o hodometro`() {
-        // Viagens sem o leitor: o app calcula 68.960, mas a nota de três dias atrás já marca 69.400. Desde então, o app mediu 90 km.
-        val s = servico("2027-07-14", 69_400.0)
-        assertEquals(LeituraHodometro(5, 69_490.0, 7_640.0), Manutencao.leituraDe(s, hoje, 5, 7_640.0, agora, 30.0, 90.0))
-        assertNull("um valor possível não mexe no hodômetro", Manutencao.leituraDe(s.copy(hodometroKm = 68_900.0), hoje, 5, 7_640.0, agora, 30.0, 90.0))
-        assertNull("sem hodômetro informado, quem pergunta é o primeiro uso", Manutencao.leituraDe(s, hoje, 5, 7_640.0, null, 30.0, 90.0))
-        assertEquals("É mais que os 68.960 km que o app calcula hoje. Se estiver certo, o hodômetro do app também será corrigido.", Manutencao.conferir(s, servicos, agora, hoje))
+    @Test fun `RF25 um servico lancado depois mostra que o app esta atrasado`() {
+        // Viagens sem o leitor: anteontem, a nota já marcava 69.400, e o app calcula 68.870 para aquele dia. Depois dele, mediu 90 km.
+        val s = novo("2027-07-15", 69_400.0)
+        assertEquals(LeituraHodometro(agoraMs, 69_490.0, 7_640.0, 0), Manutencao.leituraDe(s, momento(s, informado)))
+        assertEquals("É mais que os 68.870 km que o app calcula para esse dia. Se estiver certo, o hodômetro do app também será corrigido.", Manutencao.conferir(s, servicos, momento(s, informado)))
+        // Vale mesmo que hoje o app já marque mais que ele.
+        val menor = s.copy(hodometroKm = 68_940.0); assertEquals(69_030.0, Manutencao.leituraDe(menor, momento(menor, informado))!!.hodometroKm, 0.0); assertNotNull(Manutencao.conferir(menor, servicos, momento(menor, informado)))
+        for (km in listOf(68_895.0, 68_870.0, 68_000.0)) s.copy(hodometroKm = km).let { assertNull("$km", Manutencao.leituraDe(it, momento(it, informado))); assertNull(Manutencao.conferir(it, emptyList(), momento(it, informado))) }
+    }
+
+    @Test fun `RF25 o hodometro informado depois do servico vale mais que ele`() {
+        val s = novo("2027-06-20", 68_700.0)
+        assertNull("a conta desde o serviço não é melhor que o painel lido depois", Manutencao.leituraDe(s, momento(s, informado))); assertNull(Manutencao.conferir(s, emptyList(), momento(s, informado)))
+        val impossivel = s.copy(hodometroKm = 69_100.0)
+        assertEquals("É mais que os 68.960 km que o app calcula hoje. Se estiver certo, o hodômetro do app também será corrigido.", Manutencao.conferir(impossivel, emptyList(), momento(impossivel, informado)))
+        assertEquals(69_250.0, Manutencao.leituraDe(impossivel, momento(impossivel, informado))!!.hodometroKm, 0.0)
+    }
+
+    @Test fun `RF25 corrigir um servico corrige so o que ele informou`() {
+        // Anteontem ao meio-dia, com 7.530 km medidos, o serviço 7 informou 69.400. Hoje o app marca 69.510.
+        val s = novo("2027-07-15", 69_400.0).copy(id = 7); val sua = LeituraHodometro(ms("2027-07-15"), 69_400.0, 7_530.0, 7)
+        fun depois(x: Servico, vararg l: LeituraHodometro) = Manutencao.leituraDe(x, momento(x, *l)).let { n -> Manutencao.hodometro(n ?: l.lastOrNull { it.servico != x.id }, 7_640.0) }
+        assertEquals("a leitura continua sendo a daquela hora", sua.copy(hodometroKm = 69_410.0), s.copy(hodometroKm = 69_410.0).let { Manutencao.leituraDe(it, momento(it, informado, sua)) })
+        assertEquals(69_520.0, depois(s.copy(hodometroKm = 69_410.0), informado, sua)!!, 0.0)
+        assertEquals("um valor que cabe nas viagens daquele dia não corrige nada", 68_960.0, depois(s.copy(hodometroKm = 68_840.0), informado, sua)!!, 0.0)
+        assertEquals("mudar a data também não derruba o hodômetro", 69_550.0, depois(s.copy(dia = d("2027-07-14")), informado, sua)!!, 0.0)
+        val corrigido = LeituraHodometro(agoraMs - 5, 69_600.0, 7_640.0)
+        assertEquals("o motorista já corrigiu depois dele", 69_600.0, depois(s.copy(hodometroKm = 69_410.0), informado, sua, corrigido)!!, 0.0)
     }
 
     @Test fun `RF26 corrigir o hodometro do cadastro corrige o inicio da contagem`() {
@@ -83,6 +112,7 @@ class ManutencaoTest {
         assertNull("um maior pode ser de viagens sem o leitor", inicio(p, 69_000.0, 69_400.0, 40.0, depois))
         assertNull("um engano no meio do caminho, já corrigido, não mexe no começo", inicio(p, 700_000.0, 69_000.0, 40.0, depois))
         assertNull("o app mede um pouco a mais ou a menos que o painel", inicio(p, 78_960.0, 78_800.0, 10_000.0, depois))
+        assertNull(inicio(p, 69_360.0, 69_330.0, 400.0, depois))
         assertNull(inicio(p, 6_906.0, 6_906.0))
     }
 
@@ -126,13 +156,17 @@ class ManutencaoTest {
     }
 
     @Test fun `RF24 pede para conferir hodometro fora de ordem`() {
+        fun Manutencao.conferir(novo: Servico, outros: List<Servico>) = conferir(novo, outros, momento(novo, informado))
         val s = servico("2026-12-20", 59_000.0)
-        assertEquals("É menos que os 59.950 km do serviço de 14/11/2026, que é anterior.", Manutencao.conferir(s, servicos, agora, hoje))
-        assertEquals("É mais que os 62.150 km do serviço de 17/01/2027, que é posterior.", Manutencao.conferir(s.copy(hodometroKm = 62_500.0), servicos, agora, hoje))
-        assertNull(Manutencao.conferir(s.copy(hodometroKm = 61_200.0), servicos, agora, hoje))
-        assertEquals("O app calcula 68.960 km hoje.", Manutencao.conferir(servico("2027-07-17", 86_960.0), servicos, agora, hoje))
-        assertNull(Manutencao.conferir(servico("2027-07-17", 69_500.0), servicos, agora, hoje))
-        assertNull("corrigir um serviço não o compara com ele mesmo", Manutencao.conferir(servicos[3].copy(hodometroKm = 60_100.0), servicos, agora, hoje))
+        assertEquals("É menos que os 59.950 km do serviço de 14/11/2026, que é anterior.", Manutencao.conferir(s, servicos))
+        assertEquals("É mais que os 62.150 km do serviço de 17/01/2027, que é posterior.", Manutencao.conferir(s.copy(hodometroKm = 62_500.0), servicos))
+        assertNull(Manutencao.conferir(s.copy(hodometroKm = 61_200.0), servicos))
+        assertEquals("O app calcula 68.960 km hoje.", Manutencao.conferir(servico("2027-07-17", 86_960.0), servicos))
+        assertNull(Manutencao.conferir(servico("2027-07-17", 69_500.0), servicos))
+        assertNull("corrigir um serviço não o compara com ele mesmo", Manutencao.conferir(servicos[3].copy(hodometroKm = 60_100.0), servicos))
+        // Um número a menos. O leitor pode medir um pouco a mais, e a oficina pode ter anotado antes das viagens de hoje.
+        assertEquals("O app calcula 68.960 km hoje.", Manutencao.conferir(servico("2027-07-17", 6_896.0), emptyList())); assertNotNull(Manutencao.conferir(servico("2027-07-17", 68_690.0), emptyList()))
+        assertNull(Manutencao.conferir(servico("2027-07-17", 68_880.0), emptyList()))
     }
 
     @Test fun `RF24 mostra quanto rodou a peca que esta saindo`() {
@@ -168,11 +202,12 @@ class ManutencaoTest {
     @Test fun `RF26 a data e a do limite que chega primeiro`() {
         // Faltam 900 km, mas a 3 km por dia o prazo termina antes. O destaque é o do limite que já está perto.
         val p = Manutencao.proximaRevisao(plano, servicos, 69_050.0, d("2027-04-20"), 3.0)
-        assertEquals(Etapa.PERTO, p.etapa); assertTrue(p.porKm); assertEquals("Faltam 900 km", Textos.falta(p)); assertEquals(d("2027-11-14"), p.provavel); assertFalse(p.provavelPorKm)
+        assertEquals(Etapa.PERTO, p.etapa); assertTrue(p.porKm); assertEquals("Faltam 900 km", Textos.falta(p)); assertEquals(d("2027-11-14"), p.provavel); assertFalse(p.provavelPorKm); assertEquals("O prazo de 12 meses termina antes, em 14/11/2027", Textos.detalhe(p))
         assertEquals("Revisão em 900 km", Textos.tituloAviso(ItemAviso("revisao:x", "Revisão", p)))
         // Ao contrário: o prazo está perto e os km ainda não.
         val t = Manutencao.proximaRevisao(plano, servicos, 68_000.0, d("2027-10-20"), 100.0)
-        assertFalse(t.porKm); assertEquals("Faltam 25 dias", Textos.falta(t)); assertEquals(d("2027-11-09"), t.provavel); assertTrue(t.provavelPorKm)
+        assertFalse(t.porKm); assertEquals("Faltam 25 dias", Textos.falta(t)); assertEquals(d("2027-11-09"), t.provavel); assertTrue(t.provavelPorKm); assertEquals("No seu ritmo, os km chegam antes, por volta de 9 de novembro", Textos.detalhe(t))
+        assertEquals("sem ritmo, não há como dizer o que vem antes", "O prazo de 12 meses termina em 14/11/2027", Textos.detalhe(Manutencao.proximaRevisao(plano, servicos, 69_050.0, d("2027-04-20"), null)))
     }
 
     @Test fun `RF26 contagem parte do hodometro da revisao mesmo se o app estiver atrasado`() {

@@ -44,7 +44,7 @@ fun MainActivity.abrirNota(nome: String) {
 class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
     override val temCampos = true
     override val semAbas = true
-    override val marca = MARCA
+    override val marca = TelaServico.MARCA + r.chave
     private val p = r.peca!!
     /** Nulo ao retomar um rascunho: o que já estava preenchido também não pode sumir sem perguntar. */
     private val inicial = if (r.retomado) null else retrato()
@@ -226,5 +226,5 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
         sair()
     }
 
-    companion object { const val MARCA = "peca"; private const val FOTO = 1; private const val ARQUIVO = 2 }
+    private companion object { const val FOTO = 1; const val ARQUIVO = 2 }
 }

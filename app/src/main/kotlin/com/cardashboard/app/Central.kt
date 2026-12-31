@@ -84,19 +84,20 @@ object Central {
     fun iniciar(ctx: Context) {
         config = Config(ctx)
         banco = novoBanco(ctx)
-        // Um banco com defeito sai de uso, mas fica guardado. O app abre vazio, para o motorista poder restaurar o backup.
+        // Um banco com defeito sai de uso, mas fica guardado. O app abre com o que ainda dá para ler, e o motorista pode restaurar o backup.
         try {
             // Lê um pouco de cada tabela, para um defeito aparecer logo aqui e não no meio de uma tela.
             if (!config.bancoEstragado || banco.integro()) { preparar(); banco.vazio(); return }
         } catch (e: SQLiteDatabaseCorruptException) { estragou("${e.message}") }
         banco.close()
-        Banco.separar(Banco.arquivo(ctx))
+        val velho = Banco.separar(Banco.arquivo(ctx))
         banco = novoBanco(ctx)
+        try { banco.recuperar(velho) } catch (e: Exception) { Diario.falha("Não consegui recuperar o banco", e) }
         preparar()
     }
 
     private fun novoBanco(ctx: Context) = Banco(ctx, ::estragou)
-    private fun estragou(motivo: String) { config.bancoEstragado = true; Diario.anotar("Defeito no banco: $motivo") }
+    private fun estragou(motivo: String) { if (!config.bancoEstragado) config.bancoEstragado = true; Diario.anotar("Defeito no banco: $motivo") }
 
     private fun preparar() {
         if (banco.carros().isEmpty()) config.carroAtivo = banco.salvarCarro(Carro(nome = "ix35", cilindradaL = 2.0))
@@ -237,8 +238,11 @@ object Central {
     private fun rodadoKm(carro: Long) = if (carro == motor.carro.id) rodadoKm else banco.estado(carro)?.rodado?.km ?: 0.0
     private fun hodometroKm(carro: Long) = Manutencao.hodometro(banco.manutencao.leituras(carro).lastOrNull(), rodadoKm(carro))
 
-    /** Roda [f] e acerta o que depende dela: o começo da contagem da revisão e o hodômetro mostrado. */
-    private fun mudarManutencao(carro: Long, f: (BancoManutencao) -> Unit) = synchronized(trava) {
+    /**
+     * Roda [f] e acerta o que depende dela: o hodômetro mostrado e o começo da contagem da revisão.
+     * Depois do dia do cadastro, só o motorista lendo o painel ([painel]) muda esse começo. Um serviço pode ser corrigido ou excluído depois.
+     */
+    private fun mudarManutencao(carro: Long, painel: Boolean = false, f: (BancoManutencao) -> Unit) = synchronized(trava) {
         val b = banco.manutencao
         banco.deUmaVez {
             val plano = b.plano(carro); val antes = hodometroKm(carro)
@@ -246,7 +250,7 @@ object Central {
             val agora = hodometroKm(carro)
             if (plano != null && plano == b.plano(carro) && antes != null && agora != null && agora != antes) {
                 val o = Oficina(banco.carros().first { it.id == carro })
-                Manutencao.corrigirInicio(plano, antes, agora, o.rodouDesdeKm(plano.dia.plusDays(1)), o.hoje)?.let { b.salvarPlano(carro, it) }
+                if (painel || plano.dia == o.hoje) Manutencao.corrigirInicio(plano, antes, agora, o.rodouDesdeKm(plano.dia.plusDays(1)), o.hoje)?.let { b.salvarPlano(carro, it) }
             }
             if (carro == motor.carro.id) gravar() // o hodômetro só vale junto com o contador do mesmo instante
         }
@@ -256,7 +260,7 @@ object Central {
 
     private fun leitura(carro: Long, km: Double) = LeituraHodometro(System.currentTimeMillis(), km, rodadoKm(carro))
 
-    fun informarHodometro(carro: Long, km: Double) = mudarManutencao(carro) { it.informar(carro, leitura(carro, km)) }
+    fun informarHodometro(carro: Long, km: Double) = mudarManutencao(carro, painel = true) { it.informar(carro, leitura(carro, km)) }
 
     /**
      * Guarda o intervalo da revisão. [ultima] é a última revisão, que entra na lista de serviços para ser completada depois,
@@ -269,13 +273,12 @@ object Central {
     }
 
     fun salvarServico(carro: Carro, s: Servico) = mudarManutencao(carro.id) {
-        val antes = if (s.id == 0L) null else it.servicos(carro.id).firstOrNull { x -> x.id == s.id }
+        val o = Oficina(carro); val antes = o.servicos.firstOrNull { x -> x.id == s.id }
         val id = it.salvarServico(carro.id, s)
         // Corrigir só peças ou valores não mexe no hodômetro.
         if (antes == null || antes.dia != s.dia || antes.hodometroKm != s.hodometroKm) {
             it.esquecerLeitura(id)
-            val o = Oficina(carro) // já sem o que este serviço tinha informado antes
-            Manutencao.leituraDe(s, o.hoje, System.currentTimeMillis(), rodadoKm(carro.id), o.hodometroKm, o.rodouDesdeKm(o.hoje), o.rodouDesdeKm(s.dia.plusDays(1)))?.let { l -> it.informar(carro.id, l, id) }
+            Manutencao.leituraDe(s.copy(id = id), o.momento(s))?.let { l -> it.informar(carro.id, l) }
         }
     }
 

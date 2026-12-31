@@ -232,7 +232,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
 
 /** Abre o formulário. Um serviço novo que ficou pela metade continua de onde parou. [peca] é a que vai ser trocada. */
 fun MainActivity.registrarServico(carro: Carro, peca: Peca? = null) {
-    val r = Rascunho.ler(Central.config.rascunhoServico)?.takeIf { it.id == 0L && it.carro == carro.id } ?: rascunhoNovo(carro, revisao = peca == null)
+    val r = Rascunho.ler(Central.config.rascunho(Rascunho.chave(carro.id, 0))) ?: rascunhoNovo(carro, revisao = peca == null)
     if (peca != null && r.pecas.none { Manutencao.chave(it.nome) == Manutencao.chave(peca.nome) }) r.pecas += peca.copy(nota = r.notaComum)
     abrirServico(r)
 }

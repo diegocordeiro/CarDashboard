@@ -138,7 +138,9 @@ class TelaPlano(t: MainActivity, private val carro: Carro) : Tela(t) {
         if (contaDaqui && km > agora) return inicio.marcar("É mais que o hodômetro de agora")
         if (ultima?.conferir(tela, agora) == false) return
         val s = ultima?.servico()
-        Central.salvarPlano(carro.id, plano.copy(cadaKm = cada.km, cadaMeses = cada.meses, hodometroKm = km, contaDaqui = (if (podeDaqui) contaDaqui else plano.contaDaqui) && s == null), s)
+        // Sem uma revisão antiga para escolher, a tela não decide nada.
+        val daqui = if (s != null) false else if (revisao != null && podeDaqui) contaDaqui else plano.contaDaqui
+        Central.salvarPlano(carro.id, plano.copy(cadaKm = cada.km, cadaMeses = cada.meses, hodometroKm = km, contaDaqui = daqui), s)
         tela.voltar()
     }
 }
@@ -164,7 +166,8 @@ class TelaHodometro(t: MainActivity, private val carro: Carro) : Tela(t) {
         if (v == null) km.marcar("Informe o hodômetro do carro")
         else {
             val salvar = { if (v != o.hodometroKm) Central.informarHodometro(carro.id, v); tela.voltar() }
-            val motivo = Manutencao.conferir(Servico(0, o.hoje, v, false), o.servicos, o.hodometroKm, o.hoje)
+            val agora = Servico(0, LocalDate.now(), v, false)
+            val motivo = Manutencao.conferir(agora, o.servicos, o.momento(agora).copy(antesKm = 0.0)) // ele está lendo o painel agora
             if (motivo == null) salvar() else tela.avisar("Confira o hodômetro", "Você informou ${Textos.km(v)}. $motivo", "Salvar assim", "Corrigir") { salvar() }
         }
     }

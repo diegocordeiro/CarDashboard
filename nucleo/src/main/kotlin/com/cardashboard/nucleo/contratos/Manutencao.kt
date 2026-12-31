@@ -41,5 +41,5 @@ data class PlanoRevisao(
     val contaDaqui: Boolean,
 )
 
-/** O hodômetro do painel do carro quando o app tinha medido [rodadoKm] no total (RF-25). */
-data class LeituraHodometro(val tMs: Long, val hodometroKm: Double, val rodadoKm: Double)
+/** O hodômetro do painel do carro quando o app tinha medido [rodadoKm] no total (RF-25). [servico] é o que informou, quando não foi o motorista direto. */
+data class LeituraHodometro(val tMs: Long, val hodometroKm: Double, val rodadoKm: Double, val servico: Long? = null)

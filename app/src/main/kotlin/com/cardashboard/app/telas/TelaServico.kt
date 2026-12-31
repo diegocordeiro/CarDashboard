@@ -28,23 +28,22 @@ fun rascunhoNovo(carro: Carro, revisao: Boolean): Rascunho {
     return Rascunho(carro.id, 0, revisao && o.revisao?.let { it.etapa != Etapa.EM_DIA } == true, o.hoje, o.hodometroKm?.let(Textos::numero) ?: "", "", emptyList())
 }
 
-fun rascunhoDe(carro: Carro, s: Servico): Rascunho = Rascunho.ler(Central.config.rascunhoServico)?.takeIf { it.id == s.id && it.carro == carro.id }
-    ?: Rascunho(carro.id, s.id, s.revisao, s.dia, Textos.numero(s.hodometroKm), digitado(s.maoDeObra), s.pecas).apply {
+/** Para corrigir um serviço gravado. Uma correção que ficou pela metade continua de onde parou. */
+fun rascunhoDe(carro: Carro, s: Servico): Rascunho {
+    val novo = Rascunho(carro.id, s.id, s.revisao, s.dia, Textos.numero(s.hodometroKm), digitado(s.maoDeObra), s.pecas).apply {
         s.pecas.map { it.nota }.distinct().singleOrNull()?.let { if (s.pecas.size > 1) notaComum = it }
     }
-
-/** Troca o rascunho guardado. Fechar um serviço sem mexer nele não apaga o que ficou pela metade em outro. */
-internal fun guardarRascunho(r: Rascunho, mudou: Boolean) {
-    val c = Central.config
-    if (mudou) c.rascunhoServico = r.texto()
-    else if (Rascunho.ler(c.rascunhoServico)?.let { it.id == r.id && it.carro == r.carro } != false) c.rascunhoServico = null
+    return Rascunho.ler(Central.config.rascunho(novo.chave))?.takeIf { it.mesmoComeco(novo) } ?: novo
 }
+
+/** Guarda o que está sendo preenchido ou, se não há o que guardar, tira o que havia. */
+internal fun guardarRascunho(r: Rascunho, mudou: Boolean) = Central.config.guardarRascunho(r.chave, if (mudou) r.texto() else null)
 
 /** Registrar ou corrigir um serviço (RF-24). */
 class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
     override val temCampos = true
     override val semAbas = true
-    override val marca = MARCA
+    override val marca = MARCA + r.chave
     private val carro = Central.banco.carros().firstOrNull { it.id == r.carro } ?: Central.carro
     private val o = Oficina(carro)
     /** Como o serviço está gravado, ou nulo se for novo. */
@@ -168,7 +167,7 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
                 val s = Servico(r.id, r.dia, h, r.revisao, mao, r.pecas.toList())
                 val concluir = { Central.salvarServico(carro, s); sair(if (r.id == 0L) "Serviço registrado" else "Serviço corrigido") }
                 val agora = Oficina(carro) // o dia pode ter virado com a tela aberta
-                val motivo = if (salvo != null && salvo.dia == s.dia && salvo.hodometroKm == h) null else Manutencao.conferir(s, agora.servicos, agora.hodometroKm, agora.hoje)
+                val motivo = if (salvo != null && salvo.dia == s.dia && salvo.hodometroKm == h) null else Manutencao.conferir(s, agora.servicos, agora.momento(s))
                 if (motivo == null) concluir() else tela.avisar("Confira o hodômetro", "Você informou ${Textos.km(h)}. $motivo", "Salvar assim", "Corrigir") { concluir() }
             }
         }
@@ -181,5 +180,5 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
         Toast.makeText(tela, aviso, Toast.LENGTH_SHORT).show()
     }
 
-    companion object { const val MARCA = "servico" }
+    companion object { /** Seguida da chave do rascunho. */ const val MARCA = "servico:" }
 }

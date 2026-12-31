@@ -25,7 +25,7 @@ class Rotina : JobService() {
             // De madrugada ou com a tela do carro ligada, ninguém quer ser avisado de uma revisão.
             if (LocalTime.now().hour in 8..20 && !AndroidAuto.conectado(ctx)) tentar { Avisador.manutencao(ctx) }
             tentar { Backup.automatico(ctx) }
-            tentar { if (Backup.seguro) Notas.limpar(ctx, Central.banco.manutencao.notasUsadas() + Rascunho.ler(Central.config.rascunhoServico)?.notas.orEmpty()) }
+            tentar { if (Backup.seguro) Notas.limpar(ctx, Central.banco.manutencao.notasUsadas() + Central.config.rascunhos.mapNotNull(Rascunho::ler).flatMap { it.notas }) }
             jobFinished(p, false)
         }
         return true
