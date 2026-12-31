@@ -49,8 +49,12 @@ object Backup {
 
     // Onde guardar
 
-    /** Quem já tem um backup neste arquivo, para não gravar por cima sem perguntar. */
-    fun existente(ctx: Context, destino: Uri): ResumoBackup? = try { ctx.contentResolver.openInputStream(destino)?.use(PacoteBackup::espiar) } catch (_: Exception) { null }
+    /** O backup que já está neste arquivo, para não gravar por cima sem perguntar. */
+    fun existente(ctx: Context, destino: Uri): ResumoBackup? = try { ctx.contentResolver.openInputStream(destino)?.use(PacoteBackup::espiar) } catch (e: Exception) {
+        // Um arquivo recém-criado pode não abrir. Um com conteúdo que não abre pode ser um backup: na dúvida, não grava.
+        if (tamanho(ctx, destino) > 0) throw BackupInvalido("Este arquivo já tem conteúdo, e não consegui ver qual é. Confira a internet e tente de novo.", e)
+        null
+    }
 
     /** Guarda o acesso ao arquivo escolhido. Falso se o lugar não deixar gravar nele depois. */
     fun escolher(ctx: Context, destino: Uri): Boolean {
@@ -76,7 +80,7 @@ object Backup {
     private val autoridade get() = Central.config.backupDestino?.let { Uri.parse(it).authority }.orEmpty()
 
     /** O arquivo está no próprio aparelho e se perderia junto com ele. */
-    val noCelular get() = autoridade.startsWith("com.android.")
+    val noCelular get() = autoridade.startsWith("com.android.") || autoridade.startsWith("com.sec.")
 
     /** Para completar "guardado em". */
     fun lugar(ctx: Context): String = when {
@@ -148,8 +152,8 @@ object Backup {
 
     /** Baixa, abre e confere o arquivo, sem tocar nos dados atuais. */
     fun abrir(ctx: Context, origem: Uri): BackupAberto {
-        val i = try { ctx.contentResolver.openInputStream(origem) } catch (e: Exception) { throw IOException("Não consegui abrir o arquivo. Confira a internet e tente de novo.", e) }
-        return conferir(ctx, i ?: throw IOException("Não consegui abrir o arquivo."))
+        val i = try { ctx.contentResolver.openInputStream(origem) ?: throw FileNotFoundException() } catch (e: Exception) { throw BackupInvalido("Não consegui abrir o arquivo. Confira a internet e tente de novo.", e) }
+        return conferir(ctx, i)
     }
 
     private fun conferir(ctx: Context, entrada: InputStream): BackupAberto = entrada.use { i ->

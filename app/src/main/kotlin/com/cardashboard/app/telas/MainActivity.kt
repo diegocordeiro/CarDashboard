@@ -5,7 +5,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -64,7 +64,9 @@ class MainActivity : Activity() {
         super.onCreate(s)
         densidade = resources.configuration.densityDpi
         window.decorView.setBackgroundColor(Tema.fundo)
-        corpo = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        // Do Android 15 em diante já é assim: as barras e o teclado são descontados aqui.
+        @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT < 35) window.setDecorFitsSystemWindows(false)
+        corpo = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; defaultFocusHighlightEnabled = false }
         rodape = FrameLayout(this)
         abas = LinearLayout(this)
         val raiz = coluna { gravity = Gravity.CENTER_HORIZONTAL; addView(corpo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)); cheio(rodape); cheio(abas) }
@@ -115,14 +117,12 @@ class MainActivity : Activity() {
     /** Toque em uma notificação. Um aviso antigo, reaberto pela lista de apps recentes, não conta. */
     private fun abrirPedido(i: Intent) {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val carro = i.getLongExtra(CARRO, 0)
-        fun ir() = when (i.action) {
-            MANUTENCAO -> irParaAba(2, carro)
-            REGISTRAR -> { irParaAba(2, carro); registrarServico(Central.banco.carros().firstOrNull { it.id == carro } ?: Central.carro) }
-            BACKUP -> { irParaAba(3); abrir { TelaBackup(this) } }
-            else -> Unit
-        }
-        if (i.action != null && i.action != Intent.ACTION_MAIN && atual?.podeSair() != false) ir()
+        if (i.action !in listOf(MANUTENCAO, REGISTRAR, BACKUP) || atual?.podeSair() == false) return
+        val carro = Central.banco.carros().firstOrNull { it.id == i.getLongExtra(CARRO, 0) }
+        if (i.action == BACKUP) { irParaAba(3); abrir { TelaBackup(this) }; return }
+        TelaManutencao.secao = 0
+        irParaAba(2, carro?.id)
+        if (i.action == REGISTRAR) registrarServico(carro ?: Central.carro)
     }
 
     /** O Android fechou o app enquanto a câmera ou o seletor de arquivos estava na frente. */

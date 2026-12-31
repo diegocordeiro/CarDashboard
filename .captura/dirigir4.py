@@ -43,99 +43,87 @@ def data(d): adb('root'); time.sleep(3); adb('wait-for-device'); sh('settings pu
 def limpar(): sh('pm','clear',P); [sh('pm','grant',P,'android.permission.'+x) for x in ('POST_NOTIFICATIONS','BLUETOOTH_CONNECT')]
 relato.append(adb('install','-g','app/build/outputs/apk/debug/app-debug.apk').strip()[-20:]); tela(1080,2520,420); sh('settings put secure show_ime_with_hard_keyboard 1')
 
-# 1: migração, primeiro uso, registrar e fechamento do app no meio
-def v3():
-    subprocess.run([sys.executable,'.captura/semear.py','c1.db'],check=True); x=sqlite3.connect('c1.db')
-    for c in ('km','litros'): x.execute(f'ALTER TABLE amostra ADD COLUMN {c} REAL')
-    x.execute('ALTER TABLE viagem ADD COLUMN semPreco REAL NOT NULL DEFAULT 0'); x.execute('PRAGMA user_version=3'); x.commit()
-    e=json.loads(x.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0])
-    for k in ('a','b','geral'): e[k]['semPreco']=0
-    e['rodado']=e['geral']; x.execute('UPDATE carro SET estado=?',(json.dumps(e),)); x.commit(); a=despejo(x); x.close()
-    banco('c1.db'); abrir(); foto('1a-agora',330); time.sleep(1); b=puxar('d1.db'); d=despejo(b)
-    diz(f"versao {b.execute('PRAGMA user_version').fetchone()} tabelas {sorted(d)}")
-    for t in a: diz(f'{t}: {len(a[t])} linhas, iguais={a[t]==d[t]}')
-def primeiro():
-    abrir(); aba('Manutenção'); foto('1b-primeiro-uso',330); diz(' | '.join(textos()))
-    b=achar('Salvar',exato=True); bater(b); diz('erro sem hodometro: '+' | '.join(textos())[:300]); fechar()
-    digitar('No painel do carro','61500'); foto('1c-digitando',330); fechar(); diz('campo: '+' | '.join(textos())[:200])
-    bater(achar('Salvar',exato=True)); time.sleep(.5); fechar(); diz('sem intervalo: '+' | '.join(textos())[:400])
-    digitar('Distância','10000'); fechar(); digitar('Tempo','12'); fechar(); foto('1d-preenchido',330)
-    bater(achar('Salvar',exato=True)); time.sleep(1); foto('1e-comeca-hoje',330); diz(' | '.join(textos()))
-def registrar():
-    bater(achar('Registrar serviço')); foto('1f-servico-novo',330); diz(' | '.join(textos()))
-    bater(achar('Salvar serviço')); diz('vazio: '+' | '.join(textos())[-200:]); bater(achar('OK'))
-    bater(achar('Adicionar peça')); foto('1g-peca-nova',330); diz(' | '.join(textos()))
-    bater(achar('Óleo do motor')); fechar(); bater(achar('Mais um')); bater(achar('Mais um')); bater(achar('Mais um')); digitar('Preço de cada','54,90'); fechar()
-    ir('Acompanhar o desgaste'); digitar('Trocar a cada','10000'); fechar(); foto('1h-peca',330); diz(' | '.join(textos())); bater(achar('Adicionar',exato=True)); time.sleep(1)
-    foto('1i-com-peca',330); diz(' | '.join(textos()))
-def morrer():
-    bater(achar('Adicionar peça')); digitar('Peça','Radiador'); fechar(); foto('1j-antes-de-fechar',250)
-    sh('input keyevent 3'); time.sleep(2); sh('am','kill',P); time.sleep(2); diz(f'processo depois de fechar: "{sh("pidof",P)}"'); abrir(); foto('1k-reaberto',330); diz('reaberto: '+' | '.join(textos()))
-    fechar(); bater(achar('Adicionar',exato=True)); time.sleep(1); digitar('Mão de obra','220'); fechar(); diz(' | '.join(textos())); bater(achar('Salvar serviço')); time.sleep(2); foto('1l-salvo',330); diz(' | '.join(textos()))
-    aba('Serviços'); foto('1m-servicos',330); diz(' | '.join(textos()))
-    x=puxar('d2.db'); diz(despejo(x,['plano','hodometro','servico','peca','aviso'])); diz(sh(f'run-as {P} cat shared_prefs/config.xml')[-700:])
 
-# 2: as telas aprovadas, com os mesmos dados dos mockups
 def semear(): data('071712002027.00'); limpar(); prova('manutencao'); diz(sh(f'run-as {P} cat files/prova.txt'))
-def telas():
-    abrir(); aba('Manutenção'); foto('2a-revisao',360); diz(' | '.join(textos())); bater(achar('Óleo do motor')); foto('2b-peca',360); diz(' | '.join(textos())); sh('input keyevent 4'); time.sleep(1.5)
-    aba('Serviços'); foto('2c-servicos',360); diz(' | '.join(textos())); aba('Custos'); bater(achar('Maio')); foto('2d-custos',360); diz(' | '.join(textos()))
-    bater(achar('Ano',exato=True)); foto('2e-ano',300); diz(' | '.join(textos())); bater(achar('Km rodado',exato=True)); foto('2f-km',300); diz(' | '.join(textos()))
-    aba('Revisão'); bater(achar('Registrar serviço')); bater(achar('Copiar da última')); time.sleep(4); foto('2g-registrar',360); diz(' | '.join(textos()))
-    bater(achar('Filtro de óleo')); foto('2h-peca-form',360); diz(' | '.join(textos())); sh('input keyevent 4'); time.sleep(1.5); sh('input keyevent 4'); time.sleep(1.5); diz('descartar: '+' | '.join(textos())[-160:]); bater(achar('Descartar',exato=True) or achar('Descartar',1)); time.sleep(1)
-def menores():
-    bater(achar('68.960') or achar('Hodômetro')); foto('2i-hodometro',300); sh('input keyevent 4'); time.sleep(1.5); fechar()
-    bater(achar('Mudar')); foto('2j-plano',300); diz(' | '.join(textos())); sh('input keyevent 4'); time.sleep(1.5)
-    bater(achar('Fluido de freio')); foto('2k-fluido',300); diz(' | '.join(textos())); ir('Mudar'); foto('2l-limite',250); diz(' | '.join(textos()))
+def tabelas(n,*t): diz(despejo(puxar(n),list(t)))
+def pasta(nome='Downloads'):
+    """No seletor de arquivos, abre a pasta Downloads pelo menu."""
+    if not achar('Files in '+nome): bater(achar('Show roots')); time.sleep(1); bater(achar(nome,exato=True)); time.sleep(2)
+def confirmar(*s):
+    for x in s:
+        b=achar(x,exato=True) or achar(x.upper(),exato=True)
+        if b: bater(b); time.sleep(1.5); return
+    diz(f'NAO ACHEI BOTAO {s}: '+' | '.join(textos())[:300])
 
-# 3: avisos, backup e restauração
-def avisar():
-    diz('rotina '+sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); foto('3a-aviso',360); diz(' | '.join(textos()))
-    x=achar('Ver peças'); 
-    if not x: b=achar('Revisão em'); sh('input','swipe',*map(str,(540,(b or [0,600,0,700])[1],540,(b or [0,600,0,700])[1]+500,300))); time.sleep(1); foto('3b-aviso-aberto',300)
-    bater(achar('Registrar')); time.sleep(2); foto('3c-do-aviso',250); diz('tocou em registrar: '+' | '.join(textos())[:300]); sh('input keyevent 4'); time.sleep(1)
-    diz('de novo '+sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(3); diz('repetiu: '+str(len(re.findall(r'tag=manutencao',sh('dumpsys notification --noredact | grep -o "tag=manutencao[^ ]*"')))))
+# 1: corrigir, excluir, mudar limite, passar do limite
+def corrigir():
+    abrir(); aba('Manutenção'); aba('Serviços'); foto('1a-servicos',300); bater(achar('14/11')); foto('1b-corrigir',330); diz(' | '.join(textos()))
+    digitar('Mão de obra','300,50'); fechar(); diz('total: '+' | '.join(textos())[-60:]); bater(achar('Fluido de freio')); diz(' | '.join(textos())); ir('Remover do serviço'); time.sleep(1); foto('1c-sem-fluido',250); bater(achar('Salvar correção')); time.sleep(1.5); diz('depois: '+' | '.join(textos())[:900])
+    bater(achar('17/01')); ir('Excluir serviço'); diz('excluir: '+' | '.join(textos())[-250:]); confirmar('Excluir'); time.sleep(1); diz('sem palhetas: '+' | '.join(textos())[:500]); aba('Revisão'); descer(1); foto('1d-revisao',300); diz(' | '.join(textos()))
+    x=puxar('a1.db'); diz(x.execute('SELECT * FROM servico').fetchall()); diz(x.execute('SELECT servico,nome,nota,acompanhar,limiteKm,limiteMeses FROM peca').fetchall()); diz(x.execute('SELECT * FROM hodometro').fetchall())
+def limite():
+    abrir(); aba('Manutenção'); ir('Bateria'); foto('1e-bateria',250); diz(' | '.join(textos())); ir('Mudar'); digitar('Trocar a cada','2000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1); foto('1f-bateria-passou',330); diz(' | '.join(textos()))
+    sh('input keyevent 4'); time.sleep(1); subir(); foto('1g-lista',300); diz(sh(f'cmd jobscheduler run -f {P} 1')); time.sleep(3); sh('cmd statusbar expand-notifications'); time.sleep(2); diz('aviso: '+' | '.join(textos())[180:600]); sh('cmd statusbar collapse'); time.sleep(1)
+def hodometro():
+    abrir(); aba('Manutenção'); bater(achar('Hodômetro:')); digitar('No painel do carro','86960'); fechar(); bater(achar('Salvar',exato=True)); diz('typo: '+' | '.join(textos())[-250:]); confirmar('Corrigir'); digitar('No painel do carro','70070'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1.5); foto('1h-passou',330); diz(' | '.join(textos()))
+    bater(achar('Mudar')); digitar('Distância','15000'); fechar(); bater(achar('Salvar',exato=True)); time.sleep(1.5); diz('plano de 15 mil: '+' | '.join(textos())[:500]); tabelas('a2.db','hodometro','plano','aviso')
+    abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Copiar da última')); time.sleep(4); foto('1i-copiado',330); bater(achar('Salvar serviço')); time.sleep(2); foto('1j-revisao-nova',300); diz(' | '.join(textos())); tabelas('a3.db','hodometro','servico')
+
+# 2: primeiro uso com a última revisão, letra grande, Fold aberto e sensores
+def primeiro():
+    limpar(); abrir(); aba('Manutenção'); digitar('No painel do carro','61500'); fechar(); digitar('Distância','10000'); fechar(); digitar('Tempo','12'); fechar(); bater(achar('Data: ') or achar('Escolher')); time.sleep(1.5); foto('2a-calendario',250); diz('calendario: '+' | '.join(textos())[:200])
+    bater(achar('Previous month') or achar('Mês anterior')); time.sleep(1); x=[b for t,b in nos() if t in('14','14 November 2026') or t.startswith('14 ')]; bater(x[0]); confirmar('OK'); diz('data: '+' | '.join(textos())[-250:])
+    bater(achar('Salvar',exato=True)); diz('falta km: '+' | '.join(textos())[-250:]); b=achar('Hodômetro',1); fechar(); digitar('Hodômetro','59950',1); fechar(); foto('2b-ultima',300); bater(achar('Salvar',exato=True)); time.sleep(1.5); foto('2c-pronto',300); diz(' | '.join(textos())); aba('Serviços'); foto('2d-completar',250); diz(' | '.join(textos())); tabelas('b1.db','plano','hodometro','servico')
+def grande():
+    data('071712002027.00'); limpar(); prova('manutencao'); sh('settings put system font_scale 1.3'); time.sleep(3); abrir(); aba('Manutenção'); foto('2e-letra',330); bater(achar('Óleo do motor')); foto('2f-letra-peca',330); sh('input keyevent 4'); time.sleep(1); aba('Serviços'); foto('2g-letra-servicos',300); aba('Custos'); bater(achar('Ano',exato=True)); foto('2h-letra-custos',330)
+    aba('Revisão'); bater(achar('Registrar serviço')); bater(achar('Copiar da última')); time.sleep(4); foto('2i-letra-form',330); bater(achar('Óleo do motor')); foto('2j-letra-peca',330); sh('settings put system font_scale 1.0'); time.sleep(2)
+def fold(): sh('am','force-stop',P); tela(1968,2184,368); abrir(); aba('Manutenção'); foto('2k-aberto',420); aba('Custos'); foto('2l-aberto-custos',420); tela(1080,2520,420)
+
+# 3: backup e restauração
 def guardar():
-    abrir(); aba('Ajustes'); ir('Backup no Google Drive'); foto('3d-backup-desligado',330); diz(' | '.join(textos())); bater(achar('Escolher o Google Drive')); time.sleep(3); foto('3e-seletor',250); diz('seletor: '+' | '.join(textos())[:500])
-    bater(achar('Save') or achar('Salvar')); time.sleep(5); foto('3f-backup-feito',330); diz(' | '.join(textos()))
-    subprocess.run('adb pull /sdcard/Download/CarDashboard-backup.zip b1.zip; adb pull /sdcard/Documents/CarDashboard-backup.zip b1.zip',shell=True); z=zipfile.ZipFile('b1.zip'); diz([(i.filename,i.file_size) for i in z.infolist()]); diz(z.read('resumo.txt').decode()); diz(z.read('ajustes.txt').decode())
-    global A; A=despejo(puxar('e1.db'))
+    global A
+    abrir(); aba('Ajustes'); ir('Backup no Google Drive'); bater(achar('Escolher o Google Drive')); time.sleep(3); pasta(); confirmar('Save'); time.sleep(5); foto('3a-feito',300); diz(' | '.join(textos()))
+    subprocess.run('adb pull /sdcard/Download/CarDashboard-backup.zip b1.zip',shell=True); A=despejo(puxar('e1.db'))
+def ruim():
+    b=open('b1.zip','rb').read(); open('cortado.zip','wb').write(b[:len(b)//2]); adb('push','cortado.zip','/sdcard/Download/cortado.zip'); limpar(); abrir(); foto('3b-app-novo',250); ir('Restaurar backup'); bater(achar('Restaurar um backup')); time.sleep(3); pasta(); diz('seletor: '+' | '.join(textos())[:400]); bater(achar('cortado.zip')); time.sleep(4); foto('3c-ruim',300); diz(' | '.join(textos())[-300:]); confirmar('OK')
 def restaurar():
-    limpar(); abrir(); foto('3g-app-novo',250); ir('Restaurar backup'); bater(achar('Restaurar um backup')); time.sleep(3); diz('seletor: '+' | '.join(textos())[:400]); bater(achar('CarDashboard-backup')); time.sleep(4); foto('3h-confirmar',300); diz(' | '.join(textos())[-500:])
-    bater(achar('Restaurar',exato=True) or achar('RESTAURAR')); time.sleep(5); foto('3i-restaurado',300); diz(' | '.join(textos())[-400:]); bater(achar('OK')); aba('Manutenção'); foto('3j-de-volta',300); bater(achar('Óleo do motor')); ir('Abrir'); time.sleep(3); foto('3k-nota',250); diz('nota aberta em '+sh('dumpsys activity activities | grep -m1 topResumedActivity')[:200]); sh('input keyevent 4')
+    bater(achar('Restaurar um backup')); time.sleep(3); pasta(); bater(achar('CarDashboard-backup')); time.sleep(4); diz(' | '.join(textos())[-400:]); confirmar('Restaurar'); time.sleep(5); diz(' | '.join(textos())[-300:]); confirmar('OK')
     B=despejo(puxar('e2.db'))
     for t in A: diz(f'{t}: {len(A[t])} linhas, iguais={A[t]==B[t]}'+('' if A[t]==B[t] else f' {str(A[t])[:300]} != {str(B[t])[:300]}'))
-    abrir(); aba('Ajustes'); ir('Backup'); descer(2); foto('3l-depois',300); diz(' | '.join(textos())); ir('Voltar aos dados'); bater(achar('Voltar',exato=True) or achar('VOLTAR')); time.sleep(5); diz('voltou: '+' | '.join(textos())[-300:])
-    C=despejo(puxar('e3.db')); diz({t:len(C[t]) for t in C})
+def voltar():
+    abrir(); aba('Ajustes'); ir('Neste celular'); descer(2); foto('3d-voltar',300); diz(' | '.join(textos())); ir('Voltar aos dados'); diz('voltar: '+' | '.join(textos())[-300:]); confirmar('Voltar'); time.sleep(5); foto('3e-voltou',250); diz('voltou: '+' | '.join(textos())[-300:]); confirmar('OK')
+    C=despejo(puxar('e3.db')); diz({t:len(C[t]) for t in C}); diz(sh(f'run-as {P} cat shared_prefs/config.xml')); diz(sh(f'run-as {P} ls -la files files/notas cache'))
 def porCima():
-    abrir(); aba('Ajustes'); ir('Backup no Google Drive'); bater(achar('Escolher o Google Drive')); time.sleep(3); bater(achar('CarDashboard-backup',1) or achar('CarDashboard-backup')); time.sleep(1); bater(achar('Save') or achar('Salvar')); time.sleep(3); diz('sobrepor: '+' | '.join(textos())[-300:])
-    if achar('OK',exato=True): bater(achar('OK',exato=True)); time.sleep(3)
-    foto('3m-ja-existe',300); diz('ja existe: '+' | '.join(textos())[-400:])
+    abrir(); aba('Ajustes'); ir('Backup no Google Drive'); bater(achar('Escolher o Google Drive')); time.sleep(3); pasta(); x=[b for t,b in nos() if t=='CarDashboard-backup.zip']; bater(x[0]); time.sleep(1); confirmar('Save'); time.sleep(2); diz('sobrepor: '+' | '.join(textos())[-200:])
+    if achar('OK',exato=True): confirmar('OK'); time.sleep(3)
+    foto('3f-ja-existe',300); diz('ja existe: '+' | '.join(textos())[-400:]); confirmar('Cancelar'); subprocess.run('adb pull /sdcard/Download/CarDashboard-backup.zip b2.zip',shell=True); diz(f"arquivo intacto: {open('b1.zip','rb').read()==open('b2.zip','rb').read()}")
+def fechado():
+    """O Android fecha o app com o seletor na frente; ao voltar, a tela de backup reabre e recebe o arquivo."""
+    bater(achar('Restaurar um backup')); time.sleep(3); sh('am','kill',P); diz('processo: "'+sh('pidof',P)+'"'); pasta(); bater(achar('CarDashboard-backup')); time.sleep(5); foto('3g-depois-de-fechado',250); diz(' | '.join(textos())[-300:]); confirmar('Restaurar'); time.sleep(5); diz(' | '.join(textos())[-200:]); confirmar('OK'); prova('fim'); diz(sh(f'run-as {P} tail -n 6 files/diario.txt'))
 
-# 4: nota fiscal, estados e tamanhos de tela
+# 4: nota fiscal, câmera e situações
 def notas():
     from PIL import ImageDraw
-    im=Image.new('RGB',(3000,4000),'white'); ImageDraw.Draw(im).rectangle((400,400,2600,900),fill='navy'); im.save('foto.jpg',quality=90)
-    adb('push','foto.jpg','/sdcard/Download/foto.jpg'); open('x.pdf','wb').write(b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'); adb('push','x.pdf','/sdcard/Download/recibo.pdf'); sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/foto.jpg')
-    abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); bater(achar('Pneus') or achar('Bateria')); fechar(); foto('4a-ultima-vez',330); diz(' | '.join(textos()))
-    ir('Foto ou PDF'); time.sleep(3); foto('4b-seletor',250); diz(' | '.join(textos())[:400]); bater(achar('foto.jpg')); time.sleep(4); foto('4c-com-nota',330); diz(' | '.join(textos()))
-    diz(sh(f'run-as {P} ls -la files/notas cache')); bater(achar('Abrir')); time.sleep(3); foto('4d-aberta',200); diz('nota aberta em '+sh('dumpsys activity activities | grep -m1 topResumedActivity')[:200]); sh('input keyevent 4'); time.sleep(2)
+    im=Image.new('RGB',(3000,4000),'white'); ImageDraw.Draw(im).rectangle((400,400,2600,900),fill='navy'); ex=im.getexif(); ex[0x0112]=6; im.save('foto.jpg',quality=90,exif=ex)
+    adb('push','foto.jpg','/sdcard/Download/foto.jpg'); open('x.pdf','wb').write(b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'); adb('push','x.pdf','/sdcard/Download/recibo.pdf'); open('y.jpg','w').write('nao sou foto'); adb('push','y.jpg','/sdcard/Download/falsa.jpg')
+    abrir(); aba('Manutenção'); bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); bater(achar('Pneus') or achar('Bateria')); fechar()
+    ir('Foto ou PDF'); time.sleep(3); pasta(); foto('4a-seletor',250); diz(' | '.join(textos())[:400]); bater(achar('foto.jpg')); time.sleep(4); foto('4b-com-nota',330); diz(' | '.join(textos()))
+    diz(sh(f'run-as {P} ls -la files/notas cache')); bater(achar('Abrir')); time.sleep(4); foto('4c-aberta',220); diz('nota aberta em '+sh('dumpsys activity activities | grep -m1 topResumedActivity')[:200]); sh('input keyevent 4'); time.sleep(2)
+    bater(achar('Remover',exato=True)); bater(achar('Foto ou PDF')); time.sleep(3); pasta(); bater(achar('falsa.jpg')); time.sleep(3); diz('falsa: '+' | '.join(textos())[-300:]); confirmar('OK'); bater(achar('Foto ou PDF')); time.sleep(3); pasta(); bater(achar('recibo.pdf')); time.sleep(3); diz('pdf: '+' | '.join(textos())[-400:])
 def camera():
     [sh('pm','grant','com.android.camera2','android.permission.'+x) for x in ('CAMERA','RECORD_AUDIO','ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION')]
-    bater(achar('Remover',exato=True)); bater(achar('Tirar foto')); time.sleep(8); foto('4e-camera',220); diz('camera: '+' | '.join(textos())[:300])
+    bater(achar('Remover',exato=True)); bater(achar('Tirar foto')); time.sleep(8); foto('4d-camera',220); diz('camera: '+' | '.join(textos())[:300])
     for q in ('Next','NEXT','Shutter'):
         if achar(q): bater(achar(q)); time.sleep(5)
-    diz('depois: '+' | '.join(textos())[:300]); 
+    diz('depois: '+' | '.join(textos())[:300])
     if achar('Done'): bater(achar('Done')); time.sleep(6)
-    foto('4f-fotografada',300); diz(' | '.join(textos())); diz(sh(f'run-as {P} ls -la files/notas cache/foto'))
-def estados():
-    bater(achar('Adicionar',exato=True)); time.sleep(1); sh('input keyevent 4'); time.sleep(1); bater(achar('Descartar',exato=True) or achar('DESCARTAR')); time.sleep(1)
-    prova('passou'); abrir(); aba('Manutenção'); foto('4g-passou',330); diz(' | '.join(textos())); prova('emdia'); abrir(); aba('Manutenção'); foto('4h-em-dia',330)
-def tamanhos():
-    sh('settings put system font_scale 1.3'); time.sleep(3); abrir(); aba('Manutenção'); foto('4i-fonte',330); aba('Custos'); foto('4j-fonte-custos',330); bater(achar('Revisão',exato=True)); bater(achar('Registrar serviço')); foto('4k-fonte-form',330); sh('input keyevent 4'); sh('settings put system font_scale 1.0'); time.sleep(2)
-    tela(1968,2184,368); abrir(); aba('Manutenção'); foto('4l-aberto',420); tela(1080,2520,420)
+    foto('4e-fotografada',300); diz(' | '.join(textos())); diz(sh(f'run-as {P} ls -la files/notas cache/foto'))
+def compartilhada():
+    bater(achar('Adicionar',exato=True)); time.sleep(1); bater(achar('Adicionar peça')); time.sleep(1); foto('4f-segunda-peca',300); diz('segunda peca: '+' | '.join(textos())); digitar('Peça','Parafuso'); fechar(); bater(achar('Adicionar',exato=True)); time.sleep(1); foto('4g-duas-com-nota',300); diz(' | '.join(textos())); sh('input keyevent 4'); time.sleep(1); confirmar('Descartar'); time.sleep(1); diz('descartado: '+' | '.join(textos())[:100])
+def estados(): prova('emdia'); abrir(); aba('Manutenção'); foto('4h-em-dia',330); diz(' | '.join(textos()))
+def teclado_(): bater(achar('Registrar serviço')); bater(achar('Adicionar peça')); b=achar('Peça'); sh('input','tap',str(b[0]+90),str(b[3]+94)); time.sleep(2); foto('4i-teclado',300); diz('abas com teclado: '+' | '.join(textos())[-200:])
 
-for f in {'1':(v3,primeiro,registrar,morrer),'2':(semear,telas,menores),'3':(semear,avisar,guardar,restaurar,porCima),'4':(semear,notas,camera,estados,tamanhos)}[PARTE]: seguro(f)
+for f in {'1':(semear,corrigir,limite,hodometro),'2':(primeiro,grande,fold),'3':(semear,guardar,ruim,restaurar,voltar,porCima,fechado),'4':(semear,notas,camera,compartilhada,estados,teclado_)}[PARTE]: seguro(f)
 relato.append('DIARIO '+sh(f'run-as {P} tail -c 2500 files/diario.txt'))
 relato.append('FATAL: '+'\n'.join(adb('logcat','-d','-b','crash').splitlines()[:40]))
 open('.captura/fotos/relato.txt','w').write('\n'.join(relato)); print(relato[-1])

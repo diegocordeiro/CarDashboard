@@ -64,7 +64,7 @@ object PacoteBackup {
     /** De quem é um arquivo que já existe, ou nulo se não for um backup. Serve para não gravar por cima de outro sem perguntar. */
     fun espiar(entrada: InputStream): ResumoBackup? = try {
         ZipInputStream(entrada.buffered()).let { z -> if (z.nextEntry?.name == RESUMO) linhas(z).takeIf { it["app"] == APP && it["criado"]?.toLongOrNull() != null }?.let(::resumo) else null }
-    } catch (_: IOException) { null }
+    } catch (_: ZipException) { null } catch (_: EOFException) { null }
 
     private fun resumo(r: Map<String, String>) = ResumoBackup(
         r.getValue("criado").toLong(), r["banco"]?.toIntOrNull() ?: 0, r["versao"].orEmpty(), r["aparelho"].orEmpty(), r["carro"].orEmpty(),

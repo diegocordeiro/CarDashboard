@@ -97,7 +97,7 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
         }
     }
 
-    override fun guardar() { Central.config.rascunhoServico = if (r.mudou || retrato() != inicial) r.texto() else null }
+    override fun guardar() = guardarRascunho(r, r.mudou || retrato() != inicial)
 
     override fun podeSair(): Boolean {
         if (retrato() == inicial) { r.peca = null; return true }
