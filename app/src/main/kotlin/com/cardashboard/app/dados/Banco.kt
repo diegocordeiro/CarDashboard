@@ -36,6 +36,12 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 2) {
     private fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
 
+    /** Grava tudo ou nada, para uma queda no meio não deixar os dados pela metade. */
+    fun <T> deUmaVez(f: () -> T): T = writableDatabase.run {
+        beginTransaction()
+        try { f().also { setTransactionSuccessful() } } finally { endTransaction() }
+    }
+
     // Carros
 
     fun carros(): List<Carro> = consultar("SELECT id,nome,tanque,cilindrada,calibracao,fator,bluetooth FROM carro ORDER BY id") {
@@ -52,13 +58,9 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 2) {
         return c.id
     }
 
-    fun excluirCarro(id: Long) = writableDatabase.run {
-        beginTransaction()
-        try {
-            for (t in listOf("abastecimento", "viagem", "amostra")) delete(t, "carro=?", arrayOf(id.toString()))
-            delete("carro", "id=?", arrayOf(id.toString()))
-            setTransactionSuccessful()
-        } finally { endTransaction() }
+    fun excluirCarro(id: Long) = deUmaVez {
+        for (t in listOf("abastecimento", "viagem", "amostra")) writableDatabase.delete(t, "carro=?", arrayOf(id.toString()))
+        writableDatabase.delete("carro", "id=?", arrayOf(id.toString()))
     }
 
     fun estado(carro: Long): EstadoCarro? =
@@ -88,6 +90,14 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 2) {
     fun viagensEntre(carro: Long, de: Long, ate: Long): List<ViagemSalva> =
         consultar("SELECT id,inicio,fim,km,litros,custo FROM viagem WHERE carro=? AND tipo='A' AND $COMECO >= $de AND $COMECO < $ate ORDER BY fim DESC", carro, f = ::viagem)
 
+    /** Viagens que ainda rodavam depois de [ms]. */
+    fun viagensDepois(carro: Long, ms: Long): List<ViagemSalva> =
+        consultar("SELECT id,inicio,fim,km,litros,custo FROM viagem WHERE carro=? AND tipo='A' AND fim > ? ORDER BY fim", carro, ms, f = ::viagem)
+
+    fun atualizarViagem(v: ViagemSalva) {
+        writableDatabase.update("viagem", ContentValues().apply { put("litros", v.trip.litros); put("custo", v.trip.custo) }, "id=?", arrayOf(v.id.toString()))
+    }
+
     fun primeiraViagemMs(carro: Long): Long? =
         consultar("SELECT MIN($COMECO) FROM viagem WHERE carro=? AND tipo='A'", carro) { if (it.isNull(0)) null else it.getLong(0) }.firstOrNull()
 
@@ -99,6 +109,11 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, 2) {
         writableDatabase.insertOrThrow("amostra", null, ContentValues().apply {
             put("carro", carro); put("t", tMs); put("kml", kmL); put("km", trecho.km); put("litros", trecho.litros)
         })
+    }
+
+    /** Refaz as leituras gravadas depois de [ms] quando os litros mudam. */
+    fun corrigirAmostras(carro: Long, ms: Long, fatorLitros: Double) {
+        writableDatabase.execSQL("UPDATE amostra SET litros = litros * $fatorLitros, kml = MIN(kml / $fatorLitros, 30) WHERE carro = $carro AND t > $ms")
     }
 
     fun amostras(carro: Long, de: Long, ate: Long): List<Amostra> =

@@ -30,14 +30,14 @@ class ClienteElm(private val canal: Canal) {
         return v
     }
 
-    /** PIDs que o carro declara nas consultas 0100, 0120, 0140... */
+    /** PIDs que o carro declara nas consultas 0100, 0120, 0140..., somando todos os módulos que respondem. */
     fun declarados(): Set<Int> {
         val achados = sortedSetOf<Int>()
         var base = 0
         while (base <= 0x60) {
             val cmd = "01%02X".format(base)
-            val d = RespostaElm.dados(cmd, enviar(cmd), 4) ?: break
-            for (i in 0 until 32) if (d[i / 8] and (0x80 shr (i % 8)) != 0) achados += base + i + 1
+            val modulos = RespostaElm.todos(cmd, enviar(cmd), 4)
+            for (d in modulos) for (i in 0 until 32) if (d[i / 8] and (0x80 shr (i % 8)) != 0) achados += base + i + 1
             if (base + 0x20 !in achados) break
             base += 0x20
         }

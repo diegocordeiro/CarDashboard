@@ -9,16 +9,17 @@ object RespostaElm {
         .split('\r', '\n').map { it.replace(" ", "").trim('\u0000') }.filter { it.isNotEmpty() }
 
     /** Bytes de dados depois do cabeçalho (ex.: 41 0C), ou nulo se não houver resposta válida. */
-    fun dados(comando: String, bruto: String, tamanho: Int): IntArray? {
+    fun dados(comando: String, bruto: String, tamanho: Int): IntArray? = todos(comando, bruto, tamanho).firstOrNull()
+
+    /** Uma resposta por módulo do carro: motor e câmbio podem responder à mesma consulta. */
+    fun todos(comando: String, bruto: String, tamanho: Int): List<IntArray> {
         val modo = comando.substring(0, 2).toInt(16) + 0x40
         val cabecalho = "%02X".format(modo) + comando.substring(2)
-        for (l in linhas(bruto)) {
-            if (!hex.matches(l) || l.length % 2 != 0 || !l.startsWith(cabecalho)) continue
+        return linhas(bruto).mapNotNull { l ->
+            if (!hex.matches(l) || l.length % 2 != 0 || !l.startsWith(cabecalho)) return@mapNotNull null
             val corpo = l.substring(cabecalho.length)
-            if (corpo.length < tamanho * 2) continue
-            return IntArray(tamanho) { corpo.substring(it * 2, it * 2 + 2).toInt(16) }
+            if (corpo.length < tamanho * 2) null else IntArray(tamanho) { corpo.substring(it * 2, it * 2 + 2).toInt(16) }
         }
-        return null
     }
 
     /** Chassi em resposta CAN de várias linhas: "0:490201..", "1:..", "2:..". */
