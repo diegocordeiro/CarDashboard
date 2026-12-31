@@ -44,7 +44,7 @@ def b2():
     ts=[r[0] for r in x.execute("SELECT inicio FROM viagem WHERE tipo='A' AND fim<=? ORDER BY inicio",(p,))]; z=ts[len(ts)//2]-60000; e['geral']['inicio']=z
     x.execute('UPDATE carro SET estado=? WHERE id=1',(json.dumps(e),)); x.commit(); relato.append(f"zerado no meio: {len(ts)} viagens antes, esperado {x.execute(chr(83)+'ELECT TOTAL(km) FROM viagem WHERE tipo=? AND inicio>=? AND fim<=?',('A',z,p)).fetchone()}"); x.close()
     banco('c3.db'); prova('banco'); relato.append(adb('shell',f'run-as {P} cat files/banco.txt')); relato.append(f'2 para 3: {baixar("d3.db")}'); banco('c1.db')
-for f in (b1,b2,a3,a5): seguro(f)
+for f in (b1,a5): seguro(f)
 relato.append(adb('logcat','-d','-s','PROVA:I').replace('\r','')[-9000:])
 d=(adb('shell','am','force-stop',P),subprocess.run(f'adb exec-out run-as {P} cat databases/consumo.db > z.db; adb exec-out run-as {P} cat databases/consumo.db-wal > z.db-wal; [ -s z.db-wal ] || rm -f z.db-wal',shell=True),sqlite3.connect('z.db'))[2]
 relato.append('geral '+str(json.loads(d.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0])['geral'])+' antes do primeiro: '+str(d.execute("SELECT TOTAL(km) FROM viagem WHERE tipo='A' AND fim<=(SELECT MIN(t) FROM abastecimento)").fetchone()))

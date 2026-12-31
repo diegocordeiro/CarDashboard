@@ -92,7 +92,11 @@ open class ProvaActivity : Activity() {
         b.salvarViagem(c5, "B", Trip(400.0, 40.0, 55.55, 0), z + 8 * h); b.salvarViagem(c5, "A", Trip(300.0, 30.0, 166.65, z + 9 * h), z + 12 * h)
         velho(c5, Trip(), Trip(300.0, 30.0, 166.65, z + 8 * h), Trip(700.0, 70.0, 222.2, 0), 5.555)
         b.estado(c5)!!.let { diz("5: b=${it.b.kmSemPreco} (0) total=${it.geral.kmSemPreco} (300) R\$/km=${it.geral.custoPorKm} (0.5555) tanque=${b.viagens(c5, "B")[0].trip.custoPorKm} (0.5555) viagens " + b.viagens(c5, "A").joinToString { v -> "${v.trip.kmSemPreco}" } + " (0, 0, 300)") }
-        listOf(c1, c2, c3, c4, c5).forEach(b::excluirCarro)
+        // 200 km, mais 100 km zerados à mão, primeiro tanque cheio, 60 km.
+        val c6 = carro("zerada"); b.salvarViagem(c6, "A", Trip(200.0, 20.0, 0.0, z), z + 2 * h); posto(c6, z + 8 * h); b.salvarViagem(c6, "B", Trip(300.0, 30.0, 0.0, 0), z + 8 * h)
+        velho(c6, Trip(60.0, 6.0, 33.33, z + 8 * h + 5), Trip(60.0, 6.0, 33.33, z + 8 * h), Trip(360.0, 36.0, 33.33, 0), 5.555)
+        b.estado(c6)!!.let { diz("6: a=${it.a.kmSemPreco} (0) b=${it.b.kmSemPreco} (0) total=${it.geral.kmSemPreco} (300) R\$/km=${it.geral.custoPorKm} (0.5555)") }
+        listOf(c1, c2, c3, c4, c5, c6).forEach(b::excluirCarro)
         java.io.File(filesDir, "banco.txt").writeText(out.toString()); b.close(); setContentView(TextView(this).apply { text = "banco" })
     }
     private lateinit var host: AppWidgetHost // em campo: o sistema só guarda uma referência fraca

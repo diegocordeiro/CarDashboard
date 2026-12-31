@@ -94,6 +94,8 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
         if (t.trip.kmSemPreco > 0) return t.trip.kmSemPreco
         if (t.trip.custo <= 0) return t.trip.km
         val de = t.trip.inicioMs
+        // O tanque aberto na instalação e fechado no primeiro abastecimento mede exatamente isso, até as viagens zeradas à mão, que não ficam no histórico.
+        if (de == 0L && primeiro != null) consultar("SELECT km FROM viagem WHERE carro=? AND tipo='B' AND inicio=0 AND custo=0 AND fim=?", carro, primeiro.first) { it.getDouble(0) }.firstOrNull()?.let { return minOf(t.trip.km, it) }
         return minOf(t.trip.km, viagens.filter { it.fimMs > de && it.comecoMs < t.fimMs }.sumOf { v ->
             val km = semPreco(v, primeiro)
             if (km == 0.0 || v.comecoMs >= de) km
