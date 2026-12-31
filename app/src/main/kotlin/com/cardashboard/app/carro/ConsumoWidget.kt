@@ -26,6 +26,7 @@ class ConsumoWidget : AppWidgetProvider() {
     override fun onReceive(ctx: Context, intent: Intent) {
         super.onReceive(ctx, intent)
         if (intent.action != MOSTRAR) return
+        android.util.Log.i("PROVA", "W recebeu ${intent.getIntExtra(VISTA, -1)}")
         Central.config.vista = Vista.entries.getOrNull(intent.getIntExtra(VISTA, -1)) ?: Central.config.vista.proxima()
         atualizar(ctx)
     }
@@ -36,10 +37,11 @@ class ConsumoWidget : AppWidgetProvider() {
         private val ABAS = intArrayOf(R.id.aba0, R.id.aba1, R.id.aba2, R.id.aba3)
 
         fun atualizar(ctx: Context) {
-            val gerente = AppWidgetManager.getInstance(ctx)
+            val gerente = AppWidgetManager.getInstance(ctx); val t0 = android.os.SystemClock.uptimeMillis()
             gerente.getAppWidgetIds(ComponentName(ctx, ConsumoWidget::class.java)).forEach { id ->
                 val t = tamanhos(gerente.getAppWidgetOptions(id))
                 gerente.updateAppWidget(id, if (t.size == 1) montar(ctx, t[0]) else RemoteViews(t.associateWith { montar(ctx, it) }))
+                android.util.Log.i("PROVA", "W id=$id t=$t vista=${Central.config.vista} +${android.os.SystemClock.uptimeMillis() - t0} ms")
             }
         }
 
@@ -71,7 +73,7 @@ class ConsumoWidget : AppWidgetProvider() {
         }
 
         private fun mostrar(ctx: Context, x: Vista?) = PendingIntent.getBroadcast(
-            ctx, x?.ordinal ?: Vista.entries.size, Intent(ctx, ConsumoWidget::class.java).setAction(MOSTRAR).putExtra(VISTA, x?.ordinal ?: -1),
+            ctx, x?.ordinal ?: Vista.entries.size, Intent(ctx, ConsumoWidget::class.java).setAction(MOSTRAR).addFlags(if (java.io.File(ctx.filesDir, "rapido").exists()) Intent.FLAG_RECEIVER_FOREGROUND else 0).putExtra(VISTA, x?.ordinal ?: -1),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

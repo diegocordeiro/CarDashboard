@@ -66,7 +66,9 @@ open class ProvaActivity : Activity() {
         }
         setContentView(l); h.postDelayed({ ConsumoWidget.atualizar(this) }, 500)
         val visto = arrayOfNulls<String>(3)
+        var n = 0
         h.post(object : Runnable { override fun run() {
+            if (n++ % 100 == 0) log("vivo ${(0..2).map { descricao(l.getChildAt(it))?.take(8) }}")
             for (i in 0..2) { val d = descricao(l.getChildAt(i))?.substringBefore(':'); if (d != visto[i]) { visto[i] = d; log("tela$i $d") } }
             h.postDelayed(this, 30)
         } })
