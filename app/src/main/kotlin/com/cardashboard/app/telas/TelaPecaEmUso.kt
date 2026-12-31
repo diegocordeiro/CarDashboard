@@ -118,7 +118,7 @@ class TelaLimite(t: MainActivity, private val carro: Carro, nome: String) : Tela
 
     override fun rodape(): View = tela.botao("Salvar", true) {
         if (acompanhar.conferir()) {
-            Central.salvarServico(o, uso.servico.copy(pecas = uso.servico.pecas.map { if (Manutencao.chave(it.nome) == Manutencao.chave(uso.peca.nome)) acompanhar.em(it) else it }))
+            Central.salvarServico(carro, uso.servico.copy(pecas = uso.servico.pecas.map { if (Manutencao.chave(it.nome) == Manutencao.chave(uso.peca.nome)) acompanhar.em(it) else it }))
             Avisador.tirar(tela, carro.id)
             tela.voltar()
         }

@@ -81,7 +81,7 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
                     peso(texto("Próxima revisão", 18f, forte = true).apply { isAccessibilityHeading = true })
                     if (p.etapa != Etapa.EM_DIA) { addView(icone(R.drawable.ic_sino, p.etapa.cor, 20)); addView(texto(if (p.etapa == Etapa.PERTO) "Perto da hora" else "Passou da hora", 16f, p.etapa.cor, true)) }
                 })
-                cheio(coluna(6) { cheio(umaLinha(Textos.falta(p)!!, 44f)); frase(p)?.let { cheio(texto(it, 17f, Tema.CLARO)) } })
+                cheio(coluna(6) { cheio(umaLinha(Textos.falta(p)!!, 44f)); Textos.detalhe(p)?.let { cheio(texto(it, 17f, Tema.CLARO)) } })
                 cheio(coluna(8) {
                     p.limiteKm?.let { cheio(medida("Km", p.fracaoKm!!, p.etapaKm, "${Textos.numero(p.rodouKm)} de ${Textos.numero(it)}")) }
                     p.limiteMeses?.let { cheio(medida("Tempo", p.fracaoTempo!!, p.etapaTempo, "${p.meses} de ${if (it == 1) "1 mês" else "$it meses"}")) }
@@ -90,16 +90,9 @@ class TelaManutencao(t: MainActivity, private val carroId: Long? = null) : Tela(
             cheio(divisoria(risco, 18))
             cheio(linha(12) {
                 setPadding(dp(18), dp(6), dp(18), dp(6)); minimumHeight = dp(48)
-                peso(texto(Textos.vencimento(o.hodometroKm!! - p.rodouKm, p), 16f, Tema.CLARO)); addView(link("Mudar") { abrir { TelaPlano(tela, carro) } }.apply { contentDescription = "Mudar o intervalo da revisão" })
+                peso(texto(Textos.vencimento(p), 16f, Tema.CLARO)); addView(link("Mudar") { abrir { TelaPlano(tela, carro) } }.apply { contentDescription = "Mudar o intervalo da revisão" })
             })
         }
-    }
-
-    private fun frase(p: Prazo): String? = when {
-        p.etapa == Etapa.PASSOU -> if (p.porKm) Textos.andamento(p) else "O prazo terminou em ${Textos.data(p.vence!!)}"
-        p.provavel == null -> null
-        p.porKm -> "No seu ritmo, por volta de ${Textos.previsao(p.provavel!!, p.hoje)}"
-        else -> "O prazo termina em ${Textos.data(p.provavel!!)}"
     }
 
     private fun medida(nome: String, fracao: Double, etapa: Etapa, valor: String) = tela.run {

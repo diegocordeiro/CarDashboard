@@ -3,7 +3,9 @@ package com.cardashboard.app.dados
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import com.cardashboard.nucleo.contratos.Abastecimento
 import com.cardashboard.nucleo.contratos.Carro
@@ -12,10 +14,11 @@ import com.cardashboard.nucleo.contratos.Trip
 import com.cardashboard.nucleo.trips.Amostra
 import com.cardashboard.nucleo.trips.EstadoCarro
 import com.cardashboard.nucleo.trips.ViagemSalva
+import java.io.File
 
 data class AbastecimentoSalvo(val id: Long, val dados: Abastecimento, /** Só o último guarda o estado anterior. */ val antes: EstadoCarro?)
 
-class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VERSAO) {
+class Banco(ctx: Context, aoEstragar: (String) -> Unit = {}) : SQLiteOpenHelper(ctx, NOME, null, Esquema.VERSAO, Defeito(aoEstragar)) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) = Esquema.CRIAR.forEach(db::execSQL)
@@ -36,8 +39,14 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
     /** Nada foi gravado ainda, em nenhum carro. */
     fun vazio(): Boolean = consultar("SELECT EXISTS(SELECT 1 FROM viagem) + EXISTS(SELECT 1 FROM abastecimento) + EXISTS(SELECT 1 FROM servico) + EXISTS(SELECT 1 FROM plano)") { it.getInt(0) == 0 }.first()
 
+    /** Falso se alguma parte não puder ser lida. Lê tudo: só vale a pena depois de um defeito. */
+    fun integro(): Boolean = try { consultar("PRAGMA integrity_check") { it.getString(0) }.firstOrNull() == "ok" } catch (_: SQLiteException) { false }
+
+    /** Km medidos desde [ms], inclusive em uma viagem que o motorista zerou. */
+    fun kmDesde(carro: Long, ms: Long): Double = consultar("SELECT TOTAL(km) FROM amostra WHERE carro=? AND t>=?", carro, ms) { it.getDouble(0) }.first()
+
     /** Cópia íntegra em um arquivo só, mesmo com o app gravando (RF-30). */
-    fun copiarPara(f: java.io.File) {
+    fun copiarPara(f: File) {
         f.delete()
         writableDatabase.execSQL("VACUUM INTO ?", arrayOf(f.path))
     }
@@ -198,5 +207,27 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
             )
         }
 
-    private companion object { const val COMECO = "(CASE WHEN inicio > 0 THEN inicio ELSE fim END)" }
+    companion object {
+        private const val COMECO = "(CASE WHEN inicio > 0 THEN inicio ELSE fim END)"
+        private const val NOME = "consumo.db"
+
+        fun arquivo(ctx: Context): File = ctx.getDatabasePath(NOME)
+
+        /** Guarda ao lado um banco com defeito. O app começa outro, e o que ainda houver nele não se perde. */
+        fun separar(banco: File) {
+            val outro = "${banco.path}.estragado-${System.currentTimeMillis()}"
+            for (s in listOf("", "-wal", "-shm")) File(banco.path + s).renameTo(File(outro + s))
+        }
+    }
+}
+
+/**
+ * O padrão do Android apaga o banco quando acha um defeito, e o backup seguinte gravaria o vazio por cima do bom.
+ * Aqui nada é apagado: um banco que nem abre fica guardado ao lado, e o outro é conferido ao abrir o app de novo.
+ */
+private class Defeito(private val avisar: (String) -> Unit) : DatabaseErrorHandler {
+    override fun onCorruption(db: SQLiteDatabase) {
+        avisar(if (db.isOpen) "Defeito em parte do banco" else "O banco não abre")
+        if (!db.isOpen) Banco.separar(File(db.path))
+    }
 }

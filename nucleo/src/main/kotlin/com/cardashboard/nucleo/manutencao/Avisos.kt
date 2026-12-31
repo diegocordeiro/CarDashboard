@@ -5,7 +5,7 @@ import com.cardashboard.nucleo.contratos.Servico
 import java.time.LocalDate
 
 /** A revisão ou uma peça, com o quanto falta. [chave] muda quando a contagem recomeça. */
-data class ItemAviso(val chave: String, val nome: String, val prazo: Prazo)
+data class ItemAviso(val chave: String, val nome: String, val prazo: Prazo) { val revisao get() = chave.startsWith("revisao:") }
 
 data class Aviso(val titulo: String, val texto: String)
 
@@ -25,11 +25,9 @@ object Avisos {
         val novos = pendentes.filter { it.prazo.etapa > (avisadas[it.chave] ?: Etapa.EM_DIA) }
         val principal = novos.firstOrNull() ?: return null
         val outros = pendentes - principal
-        return Aviso(Textos.tituloAviso(principal), listOfNotNull(
-            principal.prazo.takeIf { it.etapa == Etapa.PASSOU }?.let { p -> if (p.porKm) "${Textos.andamento(p)}." else "O prazo terminou em ${Textos.data(p.vence!!)}." },
-            outros.takeIf { it.isNotEmpty() }?.let { l -> "Também na hora: ${l.joinToString(", ") { it.nome }}." },
-            principal.prazo.takeIf { it.etapa == Etapa.PERTO }?.provavel?.let { d -> if (principal.prazo.porKm) "No seu ritmo, por volta de ${Textos.diaMes(d)}." else "O prazo termina em ${Textos.data(d)}." },
-        ).joinToString(" "))
+        val detalhe = Textos.detalhe(principal.prazo)
+        val resto = outros.takeIf { it.isNotEmpty() }?.let { l -> "${Textos.juntar(l.map { it.nome })} também ${if (l.size == 1) "está" else "estão"} na hora" }
+        return Aviso(Textos.tituloAviso(principal), (if (principal.prazo.etapa == Etapa.PASSOU) listOf(detalhe, resto) else listOf(resto, detalhe)).filterNotNull().joinToString(" ") { "$it." })
     }
 
     /** O que guardar depois de avisar. Uma etapa que voltou atrás pode avisar de novo. */

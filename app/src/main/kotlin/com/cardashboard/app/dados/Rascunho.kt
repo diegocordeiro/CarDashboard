@@ -50,15 +50,15 @@ class Rascunho(val carro: Long, val id: Long, var revisao: Boolean, var dia: Loc
     }
 }
 
-/** Uma peça sendo preenchida. [indice] é a posição na lista do serviço, ou -1 para uma nova. */
+/** Uma peça sendo preenchida. [indice] é a posição na lista do serviço, ou -1 para uma nova. [notaAntes] é a que ela tinha ao abrir a tela. */
 class RascunhoPeca(
     val indice: Int, var nome: String = "", var quantidade: Int = 1, var preco: String = "", var nota: String? = null, var notaEmTodas: Boolean = true,
-    var acompanhar: Boolean = false, var limiteKm: String = "", var limiteMeses: String = "",
+    var acompanhar: Boolean = false, var limiteKm: String = "", var limiteMeses: String = "", val notaAntes: String? = nota,
 ) {
-    internal fun json() = JSONObject().put("indice", indice).put("nome", nome).put("quantidade", quantidade).put("preco", preco).putOpt("nota", nota).put("todas", notaEmTodas).put("acompanhar", acompanhar).put("km", limiteKm).put("meses", limiteMeses)
+    internal fun json() = JSONObject().put("indice", indice).put("nome", nome).put("quantidade", quantidade).put("preco", preco).putOpt("nota", nota).put("todas", notaEmTodas).put("acompanhar", acompanhar).put("km", limiteKm).put("meses", limiteMeses).putOpt("notaAntes", notaAntes)
 
     internal companion object {
-        fun ler(j: JSONObject) = RascunhoPeca(j.getInt("indice"), j.getString("nome"), j.getInt("quantidade"), j.getString("preco"), j.texto("nota"), j.getBoolean("todas"), j.getBoolean("acompanhar"), j.getString("km"), j.getString("meses"))
+        fun ler(j: JSONObject) = RascunhoPeca(j.getInt("indice"), j.getString("nome"), j.getInt("quantidade"), j.getString("preco"), j.texto("nota"), j.getBoolean("todas"), j.getBoolean("acompanhar"), j.getString("km"), j.getString("meses"), j.texto("notaAntes"))
     }
 }
 

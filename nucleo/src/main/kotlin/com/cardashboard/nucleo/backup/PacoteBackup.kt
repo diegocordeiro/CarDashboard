@@ -89,6 +89,7 @@ object PacoteBackup {
                         total += n; if (total > MAXIMO) throw BackupInvalido("O arquivo é grande demais para ser um backup do CarDashboard.")
                         o.write(b, 0, n)
                     }
+                    o.fd.sync() // vai substituir os dados atuais: precisa estar mesmo no disco se a bateria acabar logo depois
                 }
                 while (true) {
                     val e = z.nextEntry ?: break

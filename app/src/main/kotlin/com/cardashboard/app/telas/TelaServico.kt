@@ -47,6 +47,9 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
     override val marca = MARCA
     private val carro = Central.banco.carros().firstOrNull { it.id == r.carro } ?: Central.carro
     private val o = Oficina(carro)
+    /** Como o serviço está gravado, ou nulo se for novo. */
+    private val salvo = o.servicos.firstOrNull { it.id == r.id }
+    private val noTempo by lazy { o.noTempoSem(r.id) }
     private val tipo = t.coluna {}
     private val efeito = t.texto("", 16f, Tema.suave)
     private val km = Campo(t, "Hodômetro", r.hodometro, TipoCampo.KM) { r.hodometro = it }
@@ -61,7 +64,7 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
             cheio(cabecalho(if (r.id == 0L) "Registrar serviço" else "Corrigir serviço", "Cancelar"))
             if (r.retomado) cheio(linha(12) {
                 peso(texto("Continuando de onde você parou.", 16f, Tema.CLARO))
-                addView(link("Começar de novo") { guardarRascunho(r, false); voltar(); if (r.id == 0L) registrarServico(carro) else o.servicos.firstOrNull { it.id == r.id }?.let { abrirServico(rascunhoDe(carro, it)) } })
+                addView(link("Começar de novo") { guardarRascunho(r, false); voltar(); if (r.id == 0L) registrarServico(carro) else salvo?.let { abrirServico(rascunhoDe(carro, it)) } })
             })
             cheio(coluna(8) { cheio(tipo); cheio(efeito) })
             cheio(coluna(8) { cheio(linha(12) { peso(dia.view); peso(km.view) }); cheio(dica) })
@@ -94,17 +97,17 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
         efeito.text = if (r.revisao) "A contagem da próxima revisão recomeça." else "A contagem da próxima revisão continua."
     }
 
-    /** O hodômetro acompanha a data enquanto o motorista não digitar outro. */
+    /** Em um serviço novo, o hodômetro acompanha a data enquanto o motorista não digitar outro. O que já foi gravado só ele muda. */
     private fun sugerir() {
-        val novo = o.noTempo?.em(r.dia)?.let(Textos::numero) ?: ""
-        if (km.vazio || km.valor == r.sugerido) km.valor = novo
+        val novo = noTempo?.em(r.dia)?.let(Textos::numero) ?: ""
+        if (km.vazio || salvo == null && km.valor == r.sugerido) km.valor = novo
         r.sugerido = novo
         explicar()
     }
 
     private fun explicar() {
         dica.text = when {
-            r.id != 0L && r.sugerido == km.valor -> "O que o painel marcava no dia do serviço."
+            salvo != null -> "O que o painel marcava no dia do serviço." + if (r.dia == salvo.dia || r.sugerido.isEmpty() || r.sugerido == km.valor) "" else " O app estima ${r.sugerido} km nessa data."
             r.dia == o.hoje -> "Calculado pelo app. Confira no painel do carro."
             r.sugerido.isEmpty() -> "Informe o que o painel marcava nesse dia. Costuma estar na nota da oficina."
             else -> "Estimado para esse dia. Costuma estar na nota da oficina."
@@ -163,8 +166,9 @@ class TelaServico(t: MainActivity, private val r: Rascunho) : Tela(t) {
             !r.revisao && r.pecas.isEmpty() && mao <= 0 -> tela.avisar("O que foi feito?", "Adicione uma peça ou o valor da mão de obra.")
             else -> {
                 val s = Servico(r.id, r.dia, h, r.revisao, mao, r.pecas.toList())
-                val concluir = { Central.salvarServico(o, s); sair(if (r.id == 0L) "Serviço registrado" else "Serviço corrigido") }
-                val motivo = Manutencao.conferir(s, o.servicos, o.hodometroKm)
+                val concluir = { Central.salvarServico(carro, s); sair(if (r.id == 0L) "Serviço registrado" else "Serviço corrigido") }
+                val agora = Oficina(carro) // o dia pode ter virado com a tela aberta
+                val motivo = if (salvo != null && salvo.dia == s.dia && salvo.hodometroKm == h) null else Manutencao.conferir(s, agora.servicos, agora.hodometroKm, agora.hoje)
                 if (motivo == null) concluir() else tela.avisar("Confira o hodômetro", "Você informou ${Textos.km(h)}. $motivo", "Salvar assim", "Corrigir") { concluir() }
             }
         }

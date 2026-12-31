@@ -23,7 +23,6 @@ import com.cardashboard.app.Oficina
 import com.cardashboard.app.carro.ConsumoWidget
 import com.cardashboard.app.dados.Rascunho
 import com.cardashboard.app.servico.ColetaService
-import com.cardashboard.app.servico.Rotina
 
 /** Uma tela: monta suas views e atualiza os números quando o carro manda dados. */
 abstract class Tela(val tela: MainActivity) {
@@ -41,6 +40,8 @@ abstract class Tela(val tela: MainActivity) {
     open fun guardar() = Unit
     /** O que outro app devolveu para [MainActivity.pedir]. Só é chamado quando deu certo. */
     open fun recebeu(pedido: Int, dados: Intent?) = Unit
+    /** O motorista voltou do outro app sem escolher nada. */
+    open fun desistiu() = Unit
     /** Com um nome, a tela volta a abrir se o Android fechar o app enquanto outro está na frente. */
     open val marca: String? = null
 }
@@ -68,7 +69,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT < 35) window.setDecorFitsSystemWindows(false)
         corpo = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; defaultFocusHighlightEnabled = false }
         rodape = FrameLayout(this)
-        abas = LinearLayout(this)
+        abas = coluna {}
         val raiz = coluna { gravity = Gravity.CENTER_HORIZONTAL; addView(corpo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)); cheio(rodape); cheio(abas) }
         raiz.setOnApplyWindowInsetsListener { v, i ->
             val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
@@ -88,7 +89,6 @@ class MainActivity : Activity() {
         super.onStart()
         Central.ouvir(ouvinte); ouvinte(); montarAbas()
         if (Central.config.conectarSozinho) ColetaService.iniciar(this, "app aberto")
-        Rotina.appAberto(this)
     }
     override fun onStop() { atual?.guardar(); Central.pararDeOuvir(ouvinte); ConsumoWidget.atualizar(this); super.onStop() }
 
@@ -108,16 +108,16 @@ class MainActivity : Activity() {
     // Outros apps: câmera, escolha de arquivos e notificações
 
     fun pedir(i: Intent, pedido: Int, falta: String) {
-        try { startActivityForResult(i, pedido) } catch (_: ActivityNotFoundException) { avisar("Não foi possível abrir", falta) }
+        try { startActivityForResult(i, pedido) } catch (_: ActivityNotFoundException) { atual?.desistiu(); avisar("Não foi possível abrir", falta) }
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onActivityResult(pedido: Int, resultado: Int, dados: Intent?) { if (resultado == RESULT_OK) atual?.recebeu(pedido, dados) }
+    override fun onActivityResult(pedido: Int, resultado: Int, dados: Intent?) { if (resultado == RESULT_OK) atual?.recebeu(pedido, dados) else atual?.desistiu() }
 
-    /** Toque em uma notificação. Um aviso antigo, reaberto pela lista de apps recentes, não conta. */
+    /** Toque em uma notificação. Um aviso antigo, reaberto pela lista de apps recentes, não conta. Um serviço pela metade fica guardado. */
     private fun abrirPedido(i: Intent) {
-        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        if (i.action !in listOf(MANUTENCAO, REGISTRAR, BACKUP) || atual?.podeSair() == false) return
+        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || i.action !in listOf(MANUTENCAO, REGISTRAR, BACKUP)) return
+        atual?.guardar()
         val carro = Central.banco.carros().firstOrNull { it.id == i.getLongExtra(CARRO, 0) }
         if (i.action == BACKUP) { irParaAba(3); abrir { TelaBackup(this) }; return }
         TelaManutencao.secao = 0
@@ -142,7 +142,8 @@ class MainActivity : Activity() {
     private fun montarAbas() {
         val aviso = Oficina(Central.carro).temAviso
         abas.removeAllViews()
-        abas.addView(linha {
+        abas.cheio(divisoria(Tema.LINHA, 0))
+        abas.cheio(linha {
             listOf("Agora", "Viagens", "Manutenção", "Ajustes").forEachIndexed { n, nome ->
                 val ponto = n == 2 && aviso
                 peso(linha {
@@ -154,7 +155,7 @@ class MainActivity : Activity() {
                     addView(View(context).apply { if (ponto) background = forma(context, Tema.laranja, 5) }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { leftMargin = dp(2); bottomMargin = dp(18) })
                 }, if (n == 2) 1.4f else 0.88f)
             }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        })
         mostrarAbas()
     }
 

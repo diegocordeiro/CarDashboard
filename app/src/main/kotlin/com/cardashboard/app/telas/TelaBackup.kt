@@ -37,7 +37,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
 
     override fun montar(): View = tela.run { coluna(18) { cheio(cabecalho("Backup")); cheio(corpo) } }
 
-    override fun atualizar() { val s = listOf(ocupado, Backup.trabalhando, cfg.backupDestino, cfg.backupMs, cfg.backupErro, cfg.backupFrequencia, cfg.backupComNotas); if (s != montado) { montado = s; pintar() } }
+    override fun atualizar() { val s = listOf(ocupado, Backup.trabalhando, cfg.backupDestino, cfg.backupMs, cfg.backupErro, cfg.backupFrequencia, cfg.backupComNotas, cfg.bancoEstragado); if (s != montado) { montado = s; pintar() } }
 
     private fun pintar() = tela.run {
         corpo.removeAllViews()
@@ -67,8 +67,9 @@ class TelaBackup(t: MainActivity) : Tela(t) {
             cheio(texto(if (Backup.noCelular) "Guardado neste celular" else "Guardado no ${Backup.lugar(tela)}", 20f, forte = true).apply { isAccessibilityHeading = true })
             cheio(texto(cfg.backupMs?.let { "Último backup: ${quando(it)}" + if (cfg.backupBytes > 0) " · ${tamanho(cfg.backupBytes)}" else "" } ?: "Nenhum backup ainda", 17f, Tema.CLARO))
             if (espera != null) cheio(andamento(espera)) else if (erro != null) cheio(texto(erro, 17f, Tema.CORAL, true))
+            if (cfg.bancoEstragado) cheio(texto("O automático parou porque o Android achou um defeito nos dados do app. Se faltar alguma coisa, restaure o último backup.", 17f, Tema.laranja, true))
             if (Backup.noCelular) cheio(texto("Este lugar se perde junto com o celular. Prefira o Google Drive.", 17f, Tema.laranja, true))
-            cheio(botao("Fazer backup agora", erro == null && !Backup.noCelular) { Rotina.naFila { Backup.fazer(tela.applicationContext, sempre = true) } }.apply { liberar(espera == null) })
+            cheio(botao("Fazer backup agora", erro == null && !Backup.noCelular) { fazerAgora() }.apply { liberar(espera == null) })
             if (erro != null || Backup.noCelular) cheio(botao("Escolher o Google Drive", true) { escolher() }.apply { liberar(espera == null) })
         })
         l.cheio(cartao(4) {
@@ -85,29 +86,44 @@ class TelaBackup(t: MainActivity) : Tela(t) {
 
     // Pedidos ao seletor de arquivos do Android
 
-    private fun escolher() = tela.pedir(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, Backup.NOME), DESTINO, SEM_SELETOR)
+    private fun escolher() = pedir(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, Backup.NOME), DESTINO)
 
     private fun procurar() {
         if (Rotina.dirigindo) return tela.avisar("Desligue o motor antes", "A viagem em andamento ficaria pela metade.")
         // Cada app de nuvem dá um tipo diferente ao mesmo zip.
-        tela.pedir(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip", "application/x-zip-compressed", "application/octet-stream")), ORIGEM, SEM_SELETOR)
+        pedir(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip", "application/x-zip-compressed", "application/octet-stream")), ORIGEM)
     }
 
+    private fun pedir(i: Intent, pedido: Int) { Backup.segurar(true); tela.pedir(i, pedido, "Não achei o seletor de arquivos do Android.") }
+    override fun desistiu() = Backup.segurar(false)
+
     override fun recebeu(pedido: Int, dados: Intent?) {
-        val u = dados?.data ?: return
+        val u = dados?.data ?: return desistiu()
         if (pedido == DESTINO) fazer("Conferindo o lugar…", { Backup.existente(tela, u) }) { antigo -> if (antigo == null) usar(u) else jaExiste(u, antigo) } else abrir(u)
     }
 
     /** Gravar os dados de um app novo por cima do backup antigo apagaria justamente o que se quer salvar. */
     private fun jaExiste(u: Uri, r: ResumoBackup) {
         AlertDialog.Builder(tela).setTitle("Este arquivo já tem um backup").setMessage("${resumo(r)}\n\nQuer trazer esses dados para o app ou gravar os dados deste celular por cima?")
-            .setPositiveButton("Restaurar") { _, _ -> abrir(u) }.setNeutralButton("Gravar por cima") { _, _ -> usar(u) }.setNegativeButton("Cancelar", null).show()
+            .setPositiveButton("Restaurar") { _, _ -> abrir(u) }.setNeutralButton("Gravar por cima") { _, _ -> usar(u) }.setNegativeButton("Cancelar") { _, _ -> desistiu() }.show()
     }
 
     private fun usar(u: Uri) {
+        Backup.segurar(false)
         if (!Backup.escolher(tela, u)) return tela.avisar("Este lugar não serve", "O app não recebeu permissão para atualizar o arquivo depois. Escolha o Google Drive.")
-        Rotina.naFila { Backup.fazer(tela.applicationContext, sempre = true) }
+        gravar()
         atualizar()
+    }
+
+    private fun gravar() = Rotina.naFila { Backup.fazer(tela.applicationContext, sempre = true) }
+
+    private fun fazerAgora() {
+        if (Backup.seguro || cfg.backupMs == null) return gravar()
+        tela.avisar(
+            "Gravar por cima do último backup?",
+            if (cfg.bancoEstragado) "Os dados do app tiveram um defeito. Se faltar alguma coisa, restaure o último backup em vez de gravar outro."
+            else "O app está vazio. O último backup pode ter um histórico que não está mais aqui.", "Gravar por cima", "Cancelar",
+        ) { cfg.bancoEstragado = false; gravar() }
     }
 
     // Restaurar
@@ -118,7 +134,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
         tela.avisar(
             "Restaurar este backup?",
             "${resumo(a.resumo)}\n\nOs dados que estão neste celular serão trocados pelos do backup. Uma cópia deles fica guardada, caso queira voltar." + if (a.resumo.comNotas) "" else "\n\nEste backup não tem as notas fiscais.",
-            "Restaurar", "Cancelar",
+            "Restaurar", "Cancelar", ::desistiu,
         ) {
             fazer("Restaurando…", { Backup.restaurar(tela.applicationContext, a, u) }) {
                 val c = Central.config
@@ -136,6 +152,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
     }
 
     private fun terminar(titulo: String, texto: String) {
+        Backup.segurar(false)
         tela.irParaAba(0)
         if (Central.config.conectarSozinho) ColetaService.iniciar(tela, "dados trocados")
         tela.avisar(titulo, texto)
@@ -150,7 +167,7 @@ class TelaBackup(t: MainActivity) : Tela(t) {
                 ocupado = null
                 if (tela.isDestroyed) return@runOnUiThread
                 atualizar()
-                r.onSuccess(depois).onFailure { e -> tela.avisar("Não deu certo", (e as? BackupInvalido)?.message ?: FALHA) }
+                r.onSuccess(depois).onFailure { e -> Backup.segurar(false); tela.avisar("Não deu certo", (e as? BackupInvalido)?.message ?: FALHA) }
             }
         }
     }
@@ -159,7 +176,6 @@ class TelaBackup(t: MainActivity) : Tela(t) {
         const val MARCA = "backup"
         private const val DESTINO = 1
         private const val ORIGEM = 2
-        private const val SEM_SELETOR = "Não achei o seletor de arquivos do Android."
         private const val FALHA = "Nada foi mudado. Confira o espaço livre no celular e tente de novo."
         /** O que está em andamento. Continua valendo se a tela for remontada. */
         private var ocupado: String? = null

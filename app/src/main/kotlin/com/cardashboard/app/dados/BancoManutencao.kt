@@ -7,9 +7,7 @@ import com.cardashboard.nucleo.contratos.Peca
 import com.cardashboard.nucleo.contratos.PlanoRevisao
 import com.cardashboard.nucleo.contratos.Servico
 import com.cardashboard.nucleo.manutencao.Etapa
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 
 /** Plano de revisão, hodômetro, serviços e avisos já mostrados, por carro (RF-24 a RF-28). */
 class BancoManutencao(private val b: Banco) {
@@ -30,9 +28,14 @@ class BancoManutencao(private val b: Banco) {
     fun leituras(carro: Long): List<LeituraHodometro> =
         b.consultar("SELECT t,km,rodado FROM hodometro WHERE carro=? ORDER BY t,id", carro) { LeituraHodometro(it.getLong(0), it.getDouble(1), it.getDouble(2)) }
 
+    /** [servico] é o que informou este valor, quando não foi o motorista direto. Cada serviço informa no máximo um. */
     fun informar(carro: Long, l: LeituraHodometro, servico: Long? = null) {
+        if (servico != null) esquecerLeitura(servico)
         db.insertOrThrow("hodometro", null, ContentValues().apply { put("carro", carro); put("t", l.tMs); put("km", l.hodometroKm); put("rodado", l.rodadoKm); put("servico", servico) })
     }
+
+    fun leituraDoServico(servico: Long): LeituraHodometro? = b.consultar("SELECT t,km,rodado FROM hodometro WHERE servico=?", servico) { LeituraHodometro(it.getLong(0), it.getDouble(1), it.getDouble(2)) }.firstOrNull()
+    fun esquecerLeitura(servico: Long) { db.delete("hodometro", "servico=?", arrayOf("$servico")) }
 
     // Serviços (RF-24)
 
@@ -45,11 +48,8 @@ class BancoManutencao(private val b: Banco) {
         }
     }
 
-    /**
-     * Grava um serviço novo ou corrigido. [leitura] é o hodômetro que um serviço de hoje informa, ou nulo.
-     * Corrigir o hodômetro de um serviço corrige também o valor que ele tinha informado no dia.
-     */
-    fun salvarServico(carro: Long, s: Servico, leitura: LeituraHodometro?): Long = b.deUmaVez {
+    /** Grava um serviço novo ou corrigido, com as peças dele. */
+    fun salvarServico(carro: Long, s: Servico): Long = b.deUmaVez {
         val v = ContentValues().apply { put("carro", carro); put("dia", s.dia.toEpochDay()); put("hodometro", s.hodometroKm); put("revisao", if (s.revisao) 1 else 0); put("maoDeObra", s.maoDeObra) }
         val id = if (s.id == 0L) db.insertOrThrow("servico", null, v) else s.id.also { db.update("servico", v, "id=?", arrayOf("$it")) }
         db.delete("peca", "servico=?", arrayOf("$id"))
@@ -57,18 +57,11 @@ class BancoManutencao(private val b: Banco) {
             put("servico", id); put("nome", p.nome); put("quantidade", p.quantidade); put("preco", p.precoCada); put("nota", p.nota)
             put("acompanhar", if (p.acompanhar) 1 else 0); put("limiteKm", p.limiteKm); put("limiteMeses", p.limiteMeses)
         })
-        val informou = b.consultar("SELECT t FROM hodometro WHERE servico=?", id) { it.getLong(0) }.firstOrNull()
-        if (informou != null && Instant.ofEpochMilli(informou).atZone(ZoneId.systemDefault()).toLocalDate() == s.dia)
-            db.update("hodometro", ContentValues().apply { put("km", s.hodometroKm) }, "servico=?", arrayOf("$id"))
-        else {
-            db.delete("hodometro", "servico=?", arrayOf("$id"))
-            if (leitura != null) informar(carro, leitura, id)
-        }
         id
     }
 
     fun excluirServico(id: Long) = b.deUmaVez {
-        db.delete("hodometro", "servico=?", arrayOf("$id")); db.delete("peca", "servico=?", arrayOf("$id")); db.delete("servico", "id=?", arrayOf("$id"))
+        esquecerLeitura(id); db.delete("peca", "servico=?", arrayOf("$id")); db.delete("servico", "id=?", arrayOf("$id"))
     }
 
     /** As notas de todos os carros que alguma peça usa. */
