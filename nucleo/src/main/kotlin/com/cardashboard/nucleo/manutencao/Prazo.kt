@@ -9,7 +9,9 @@ enum class Etapa { EM_DIA, PERTO, PASSOU }
 
 /** Quanto a revisão ou uma peça já andou em direção aos limites (RF-26 e RF-27). */
 data class Prazo(
+    /** Quando a contagem começou e com quantos km no hodômetro. */
     val desde: LocalDate,
+    val desdeKm: Double,
     val hoje: LocalDate,
     val rodouKm: Double,
     val limiteKm: Double?,
@@ -43,17 +45,18 @@ data class Prazo(
         if (faltamKm == null || ritmoKmDia == null || ritmoKmDia <= 0 || faltamKm <= 0) null
         else ceil(faltamKm / ritmoKmDia).takeIf { it < 36_500 }?.let { hoje.plusDays(it.toLong()) }
 
-    /** O limite que chega primeiro é o de km. */
+    /** O limite em destaque é o de km: o que está em etapa mais adiantada ou, na mesma etapa, o que chega primeiro. */
     val porKm: Boolean = when {
         limiteKm == null -> false
         vence == null -> true
-        passouKm != passouTempo -> passouKm
+        etapaKm != etapaTempo -> etapaKm > etapaTempo
         previstoKm != null -> !previstoKm.isAfter(vence)
         else -> fracaoKm!! >= fracaoTempo!!
     }
 
-    /** Quando o primeiro limite deve chegar. Nulo se já passou ou se não dá para estimar. */
-    val provavel: LocalDate? = if (etapa == Etapa.PASSOU) null else if (porKm) previstoKm else vence
+    /** Quando o primeiro limite deve chegar, seja qual for. Nulo se um já passou ou se não dá para estimar. */
+    val provavel: LocalDate? = if (etapa == Etapa.PASSOU) null else listOfNotNull(previstoKm, vence).minOrNull()
+    val provavelPorKm: Boolean = provavel != null && provavel == previstoKm
 
     companion object {
         const val AVISO_KM = 1_000.0

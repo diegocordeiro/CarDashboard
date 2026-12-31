@@ -22,10 +22,10 @@ class Rotina : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         val ctx = applicationContext
         naFila {
-            // De madrugada, ninguém quer ser avisado de uma revisão.
-            if (LocalTime.now().hour in 8..20) tentar { Avisador.manutencao(ctx) }
+            // De madrugada ou com a tela do carro ligada, ninguém quer ser avisado de uma revisão.
+            if (LocalTime.now().hour in 8..20 && !AndroidAuto.conectado(ctx)) tentar { Avisador.manutencao(ctx) }
             tentar { Backup.automatico(ctx) }
-            tentar { Notas.limpar(ctx, Central.banco.manutencao.notasUsadas() + Rascunho.ler(Central.config.rascunhoServico)?.notas.orEmpty()) }
+            tentar { if (Backup.seguro) Notas.limpar(ctx, Central.banco.manutencao.notasUsadas() + Rascunho.ler(Central.config.rascunhoServico)?.notas.orEmpty()) }
             jobFinished(p, false)
         }
         return true
@@ -48,8 +48,6 @@ class Rotina : JobService() {
 
         /** O motor desligou: é a hora de avisar, e o backup leva a viagem que acabou. */
         fun fimDaViagem(ctx: Context) = ctx.applicationContext.let { c -> naFila { tentar { Avisador.manutencao(c) }; tentar { Backup.automatico(c) } } }
-
-        fun appAberto(ctx: Context) = ctx.applicationContext.let { c -> naFila { tentar { Backup.automatico(c) } } }
 
         val dirigindo get() = Central.conexao == Conexao.CONECTADO && Central.painel.estado.let { it != EstadoMotor.DESLIGADO && it != EstadoMotor.SEM_DADOS }
 

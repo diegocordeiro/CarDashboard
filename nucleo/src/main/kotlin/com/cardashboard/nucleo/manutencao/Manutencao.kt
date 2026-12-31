@@ -15,6 +15,9 @@ data class Rodada(val dia: LocalDate, val trip: Trip)
 
 data class PecaEmUso(val peca: Peca, val servico: Servico, val prazo: Prazo)
 
+/** Quanto rodou a peça que um serviço tirou do carro. [atual] é a que está nele hoje. */
+data class Substituida(val km: Double, val atual: Boolean)
+
 /** Uma troca e quanto ela durou. A primeira da lista ainda está em uso. */
 data class Troca(val servico: Servico, val km: Double, val meses: Int, val emUso: Boolean)
 
@@ -25,6 +28,8 @@ object Manutencao {
     private const val MINIMO_KM_DIA = 1.0
     /** Folga antes de pedir para conferir um hodômetro digitado. */
     private const val FOLGA_KM = 2_000.0
+    /** Quanto a distância medida pelo leitor pode passar da do painel. */
+    private const val FOLGA_MEDIDA = 0.05
     private val ORDEM = compareBy<Servico>({ it.dia }, { it.hodometroKm }, { it.id })
 
     // Hodômetro (RF-25)
@@ -34,20 +39,37 @@ object Manutencao {
         ultima?.let { floor(it.hodometroKm + (rodadoKm - it.rodadoKm).coerceAtLeast(0.0) + 1e-6) }
 
     /**
-     * Só um serviço de hoje pode corrigir o que o painel marca agora. Um valor que cabe nas viagens de hoje não corrige:
-     * a oficina pode ter anotado o hodômetro antes delas.
+     * O que um serviço diz sobre o painel de agora, ou nulo se não há o que corrigir.
+     * De hoje, corrige um valor que não cabe nas viagens de hoje: a oficina pode ter anotado antes delas.
+     * De outro dia, só corrige se já marcava mais que o calculado agora, o que prova que o app está atrasado.
      */
-    fun leituraDe(s: Servico, hoje: LocalDate, agoraMs: Long, rodadoKm: Double, calculadoKm: Double?, rodouHojeKm: Double): LeituraHodometro? =
-        if (s.dia != hoje || calculadoKm != null && s.hodometroKm <= calculadoKm && s.hodometroKm >= calculadoKm - rodouHojeKm - 1) null
-        else LeituraHodometro(agoraMs, s.hodometroKm, rodadoKm)
+    fun leituraDe(s: Servico, hoje: LocalDate, agoraMs: Long, rodadoKm: Double, calculadoKm: Double?, rodouHojeKm: Double, rodouDepoisKm: Double): LeituraHodometro? = when {
+        s.dia == hoje -> if (calculadoKm != null && s.hodometroKm <= calculadoKm && s.hodometroKm >= calculadoKm - rodouHojeKm - 1) null else LeituraHodometro(agoraMs, s.hodometroKm, rodadoKm)
+        calculadoKm != null && s.hodometroKm > calculadoKm -> LeituraHodometro(agoraMs, s.hodometroKm + rodouDepoisKm, rodadoKm)
+        else -> null
+    }
+
+    /**
+     * O hodômetro do cadastro também serve de começo da contagem. No mesmo dia, a correção vale para os dois.
+     * Depois, só um valor que não cabe nos [rodouKm] medidos desde o cadastro prova que ele estava errado:
+     * um maior pode ser de viagens sem o leitor. Nulo se não há o que mudar.
+     */
+    fun corrigirInicio(plano: PlanoRevisao, antesKm: Double, novoKm: Double, rodouKm: Double, hoje: LocalDate): PlanoRevisao? = when {
+        novoKm == antesKm -> null
+        plano.dia == hoje -> plano.hodometroKm + novoKm - antesKm
+        novoKm < plano.hodometroKm + rodouKm * (1 - FOLGA_MEDIDA) -> novoKm - rodouKm
+        else -> null
+    }?.let { plano.copy(hodometroKm = it.coerceAtLeast(0.0)) }
 
     /** Motivo para o motorista conferir o hodômetro digitado, ou nulo se está coerente. */
-    fun conferir(novo: Servico, outros: List<Servico>, agoraKm: Double?): String? {
+    fun conferir(novo: Servico, outros: List<Servico>, agoraKm: Double?, hoje: LocalDate): String? {
         val resto = outros.filter { it.id != novo.id }
         resto.filter { it.dia < novo.dia && it.hodometroKm > novo.hodometroKm }.maxByOrNull { it.hodometroKm }
             ?.let { return "É menos que os ${Textos.km(it.hodometroKm)} do serviço de ${Textos.data(it.dia)}, que é anterior." }
         resto.filter { it.dia > novo.dia && it.hodometroKm < novo.hodometroKm }.minByOrNull { it.hodometroKm }
             ?.let { return "É mais que os ${Textos.km(it.hodometroKm)} do serviço de ${Textos.data(it.dia)}, que é posterior." }
+        // Em outro dia, qualquer valor acima do de agora mostra que um dos dois está errado.
+        if (agoraKm != null && novo.dia < hoje && novo.hodometroKm > agoraKm) return "É mais que os ${Textos.km(agoraKm)} que o app calcula hoje. Se estiver certo, o hodômetro do app também será corrigido."
         if (agoraKm != null && novo.hodometroKm > agoraKm + FOLGA_KM) return "O app calcula ${Textos.km(agoraKm)} hoje."
         return null
     }
@@ -69,7 +91,7 @@ object Manutencao {
         val vale = ultima?.takeIf { !plano.contaDaqui || it.dia >= plano.dia }
         val desde = vale?.dia ?: plano.dia
         val km = vale?.hodometroKm ?: plano.hodometroKm
-        return Prazo(desde, hoje, (hodometroKm - km).coerceAtLeast(0.0), plano.cadaKm, plano.cadaMeses, ritmoKmDia)
+        return Prazo(desde, km, hoje, (hodometroKm - km).coerceAtLeast(0.0), plano.cadaKm, plano.cadaMeses, ritmoKmDia)
     }
 
     // Desgaste (RF-27)
@@ -81,7 +103,7 @@ object Manutencao {
     /** A última de cada peça, acompanhada ou não. Se um serviço tem a mesma peça duas vezes, vale a acompanhada. */
     fun emUso(servicos: List<Servico>, hodometroKm: Double, hoje: LocalDate, ritmoKmDia: Double? = null): List<PecaEmUso> =
         servicos.sortedWith(ORDEM.reversed()).flatMap { s -> s.pecas.sortedByDescending { it.acompanhar }.map { it to s } }.distinctBy { chave(it.first.nome) }
-            .map { (p, s) -> PecaEmUso(p, s, Prazo(s.dia, hoje, (hodometroKm - s.hodometroKm).coerceAtLeast(0.0), p.limiteKm, p.limiteMeses, ritmoKmDia)) }
+            .map { (p, s) -> PecaEmUso(p, s, Prazo(s.dia, s.hodometroKm, hoje, (hodometroKm - s.hodometroKm).coerceAtLeast(0.0), p.limiteKm, p.limiteMeses, ritmoKmDia)) }
 
     /** As peças acompanhadas, da mais perto do limite para a mais longe. As sem limite ficam no fim, da mais rodada para a menos. */
     fun desgaste(servicos: List<Servico>, hodometroKm: Double, hoje: LocalDate, ritmoKmDia: Double? = null): List<PecaEmUso> =
@@ -101,11 +123,11 @@ object Manutencao {
 
     // Formulário (RF-24)
 
-    /** Quantos km rodou a peça que [novo] tira do carro, ou nulo se for a primeira. */
-    fun substitui(nome: String, novo: Servico, servicos: List<Servico>): Double? {
+    /** A peça que [novo] tira do carro, ou nulo se for a primeira. */
+    fun substitui(nome: String, novo: Servico, servicos: List<Servico>): Substituida? {
         val k = chave(nome)
-        val antes = servicos.filter { it.id != novo.id && ORDEM.compare(it, novo.copy(id = Long.MAX_VALUE)) < 0 && it.pecas.any { p -> chave(p.nome) == k } }.maxWithOrNull(ORDEM)
-        return antes?.let { (novo.hodometroKm - it.hodometroKm).coerceAtLeast(0.0) }
+        val (antes, depois) = servicos.filter { it.id != novo.id && it.pecas.any { p -> chave(p.nome) == k } }.partition { ORDEM.compare(it, novo.copy(id = Long.MAX_VALUE)) < 0 }
+        return antes.maxWithOrNull(ORDEM)?.let { Substituida((novo.hodometroKm - it.hodometroKm).coerceAtLeast(0.0), atual = novo.id == 0L && depois.isEmpty()) }
     }
 
     private val COMUNS = listOf(
@@ -132,7 +154,7 @@ object Manutencao {
     fun titulo(s: Servico): String = when {
         s.revisao -> "Revisão"
         s.pecas.isEmpty() -> "Mão de obra"
-        s.pecas.size == 1 -> s.pecas[0].nome
+        s.pecas.size == 1 -> s.pecas[0].let { if (it.quantidade > 1) "${it.nome} (${it.quantidade})" else it.nome }
         s.pecas.size == 2 -> "${s.pecas[0].nome} e ${Textos.minuscula(s.pecas[1].nome)}"
         else -> "${s.pecas[0].nome} e mais ${s.pecas.size - 1}"
     }

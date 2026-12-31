@@ -87,8 +87,7 @@ class PrimeiroUso(private val t: MainActivity, private val o: Oficina) {
         val km = hodometro.km ?: return hodometro.marcar("Informe o hodômetro do carro")
         if (!cada.conferir(exige = true) || !ultima.conferir(t, km)) return
         val s = ultima.servico()
-        if (km != o.hodometroKm) Central.informarHodometro(o.carro.id, km)
-        Central.salvarPlano(o.carro.id, PlanoRevisao(cada.km, cada.meses, LocalDate.now(), km, contaDaqui = s == null), s)
+        Central.salvarPlano(o.carro.id, PlanoRevisao(cada.km, cada.meses, LocalDate.now(), km, contaDaqui = s == null), s, km.takeIf { it != o.hodometroKm })
         t.recarregar()
     }
 }
@@ -102,8 +101,11 @@ class TelaPlano(t: MainActivity, private val carro: Carro) : Tela(t) {
     private val cada = Intervalo(t, "Distância", "Tempo", plano.cadaKm?.let(Textos::numero) ?: "", plano.cadaMeses?.toString() ?: "")
     private val revisao = o.servicos.firstOrNull { it.revisao }
     private val ultima = if (revisao == null) UltimaRevisao(t, o, "A contagem continua a partir de ${Textos.data(plano.dia)}.") else null
-    private var contaDaqui = plano.contaDaqui
+    /** O cadastro só serve de começo enquanto não houver uma revisão feita depois dele. */
+    private val podeDaqui = revisao == null || plano.contaDaqui && revisao.dia < plano.dia
+    private var contaDaqui = podeDaqui
     private val origem = t.texto("", 16f, Tema.suave)
+    private val inicio = Campo(t, "Hodômetro nesse dia", Textos.numero(plano.hodometroKm), TipoCampo.KM)
     private val contar = t.link("") { contaDaqui = !contaDaqui; pintar() }
 
     override fun montar(): View = tela.run {
@@ -113,8 +115,8 @@ class TelaPlano(t: MainActivity, private val carro: Carro) : Tela(t) {
                 cheio(texto("Revisão a cada", 20f, forte = true).apply { isAccessibilityHeading = true }); cheio(cada.view)
                 cheio(texto("Vale o que vier primeiro. O intervalo certo está no manual do carro.", 16f, Tema.suave))
             })
+            cheio(coluna(8) { cheio(texto("De onde conta", 20f, forte = true).apply { isAccessibilityHeading = true }); cheio(origem); cheio(inicio.view); addView(contar) })
             if (ultima != null) cheio(ultima.view)
-            else cheio(coluna(4) { cheio(texto("De onde conta", 20f, forte = true).apply { isAccessibilityHeading = true }); cheio(origem); addView(contar) })
             pintar()
         }
     }
@@ -122,19 +124,21 @@ class TelaPlano(t: MainActivity, private val carro: Carro) : Tela(t) {
     override fun rodape(): View = tela.botao("Salvar", true) { salvar() }
 
     private fun pintar() {
-        val r = revisao ?: return
-        // Só há escolha quando a última revisão registrada é de antes do cadastro.
-        val escolhe = plano.contaDaqui && r.dia < plano.dia
-        val desde = if (escolhe && contaDaqui) "Do cadastro, em ${Textos.data(plano.dia)}, com ${Textos.km(plano.hodometroKm)}." else "Da revisão de ${Textos.data(r.dia)}, com ${Textos.km(r.hodometroKm)}."
-        origem.text = if (escolhe) desde else "$desde Para mudar, corrija essa revisão em Serviços."
-        contar.text = if (contaDaqui) "Contar da revisão de ${Textos.data(r.dia)}" else "Contar do cadastro"
-        contar.visibility = if (escolhe) View.VISIBLE else View.GONE
+        val daRevisao = revisao?.let { "Da revisão de ${Textos.data(it.dia)}, com ${Textos.km(it.hodometroKm)}." }
+        origem.text = if (contaDaqui || daRevisao == null) "Do cadastro, em ${Textos.data(plano.dia)}." else if (podeDaqui) daRevisao else "$daRevisao Para mudar, corrija essa revisão em Serviços."
+        inicio.view.visibility = if (contaDaqui) View.VISIBLE else View.GONE
+        contar.text = if (contaDaqui) "Contar da revisão de ${revisao?.let { Textos.data(it.dia) }}" else "Contar do cadastro"
+        contar.visibility = if (podeDaqui && revisao != null) View.VISIBLE else View.GONE
     }
 
     private fun salvar() {
-        if (!cada.conferir(exige = true) || ultima?.conferir(tela, o.hodometroKm!!) == false) return
+        val agora = o.hodometroKm!!; val km = if (contaDaqui) inicio.km else plano.hodometroKm
+        if (!cada.conferir(exige = true)) return
+        if (km == null) return inicio.marcar("Informe o hodômetro desse dia")
+        if (contaDaqui && km > agora) return inicio.marcar("É mais que o hodômetro de agora")
+        if (ultima?.conferir(tela, agora) == false) return
         val s = ultima?.servico()
-        Central.salvarPlano(carro.id, plano.copy(cadaKm = cada.km, cadaMeses = cada.meses, contaDaqui = contaDaqui && s == null), s)
+        Central.salvarPlano(carro.id, plano.copy(cadaKm = cada.km, cadaMeses = cada.meses, hodometroKm = km, contaDaqui = (if (podeDaqui) contaDaqui else plano.contaDaqui) && s == null), s)
         tela.voltar()
     }
 }
@@ -160,7 +164,7 @@ class TelaHodometro(t: MainActivity, private val carro: Carro) : Tela(t) {
         if (v == null) km.marcar("Informe o hodômetro do carro")
         else {
             val salvar = { if (v != o.hodometroKm) Central.informarHodometro(carro.id, v); tela.voltar() }
-            val motivo = Manutencao.conferir(Servico(0, o.hoje, v, false), o.servicos, o.hodometroKm)
+            val motivo = Manutencao.conferir(Servico(0, o.hoje, v, false), o.servicos, o.hodometroKm, o.hoje)
             if (motivo == null) salvar() else tela.avisar("Confira o hodômetro", "Você informou ${Textos.km(v)}. $motivo", "Salvar assim", "Corrigir") { salvar() }
         }
     }

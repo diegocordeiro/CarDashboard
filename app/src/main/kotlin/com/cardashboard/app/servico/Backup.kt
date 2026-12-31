@@ -3,18 +3,25 @@ package com.cardashboard.app.servico
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.cardashboard.app.Central
 import com.cardashboard.app.Oficina
 import com.cardashboard.app.carro.ConsumoWidget
+import com.cardashboard.app.dados.Banco
 import com.cardashboard.app.dados.Config
 import com.cardashboard.app.dados.Esquema
 import com.cardashboard.app.dados.Notas
 import com.cardashboard.nucleo.backup.BackupAberto
 import com.cardashboard.nucleo.backup.BackupInvalido
+import com.cardashboard.nucleo.backup.Frequencia
 import com.cardashboard.nucleo.backup.PacoteBackup
 import com.cardashboard.nucleo.backup.ResumoBackup
 import com.cardashboard.nucleo.manutencao.Textos
@@ -26,6 +33,8 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import org.json.JSONObject
 
 /**
@@ -46,21 +55,29 @@ object Backup {
 
     @Volatile var trabalhando = false; private set
 
+    /** Enquanto o motorista escolhe o que restaurar, o automático não pode trocar o conteúdo do arquivo. Tem prazo, para nunca ficar preso. */
+    @Volatile private var esperarAteMs = 0L
+    fun segurar(sim: Boolean) { esperarAteMs = if (sim) SystemClock.elapsedRealtime() + 30 * 60_000 else 0 }
+
     val ligado get() = Central.config.backupDestino != null
 
     // Onde guardar
 
     /** O backup que já está neste arquivo, para não gravar por cima sem perguntar. */
     fun existente(ctx: Context, destino: Uri): ResumoBackup? = try { ctx.contentResolver.openInputStream(destino)?.use(PacoteBackup::espiar) } catch (e: Exception) {
-        // Um arquivo recém-criado pode não abrir. Um com conteúdo que não abre pode ser um backup: na dúvida, não grava.
-        if (tamanho(ctx, destino) > 0) throw BackupInvalido("Este arquivo já tem conteúdo, e não consegui ver qual é. Confira a internet e tente de novo.", e)
+        // Um arquivo recém-criado pode não abrir. Um com conteúdo, ou antigo, pode ser um backup: na dúvida, não grava.
+        val mudouMs = numero(ctx, destino, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        if (tamanho(ctx, destino) > 0 || mudouMs > 0 && System.currentTimeMillis() - mudouMs > 10 * 60_000) throw BackupInvalido("Este arquivo já tem conteúdo, e não consegui ver qual é. Confira a internet e tente de novo.", e)
         null
     }
 
-    /** Guarda o acesso ao arquivo escolhido. Falso se o lugar não deixar gravar nele depois. */
+    /** Pede para continuar com acesso ao arquivo escolhido. Falso se o lugar não deixar gravar nele depois. */
+    private fun segurarAcesso(ctx: Context, u: Uri): Boolean = try { ctx.contentResolver.takePersistableUriPermission(u, ACESSO); true }
+        catch (e: SecurityException) { Diario.falha("Backup sem acesso permanente", e); false }
+
+    /** Passa a guardar no arquivo escolhido. Falso se o lugar não servir. */
     fun escolher(ctx: Context, destino: Uri): Boolean {
-        try { ctx.contentResolver.takePersistableUriPermission(destino, ACESSO) }
-        catch (e: SecurityException) { Diario.falha("Backup sem acesso permanente", e); return false }
+        if (!segurarAcesso(ctx, destino)) return false
         val c = Central.config
         c.backupDestino?.takeIf { it != "$destino" }?.let { soltar(ctx, Uri.parse(it)) }
         c.backupDestino = "$destino"
@@ -92,10 +109,13 @@ object Backup {
 
     // Fazer
 
+    /** Só gravar por cima do último quando há o que guardar e nada indica que faltam dados. */
+    val seguro get() = !Central.config.bancoEstragado && !Central.banco.vazio()
+
     fun automatico(ctx: Context) {
         val c = Central.config
-        if (!ligado) return
-        if (c.backupFrequencia.naHora(c.backupMs, System.currentTimeMillis())) fazer(ctx, sempre = false)
+        if (!ligado || !seguro || SystemClock.elapsedRealtime() < esperarAteMs) return
+        if (c.backupFrequencia.naHora(c.backupMs, System.currentTimeMillis()) || c.backupErro != null && c.backupFrequencia != Frequencia.MANUAL) fazer(ctx, sempre = false)
         if (c.backupErro != null && !c.backupAvisado && c.backupFrequencia.parado(c.backupDesdeMs, System.currentTimeMillis())) {
             c.backupAvisado = true
             Avisador.backupParado(ctx, Textos.data(Instant.ofEpochMilli(c.backupDesdeMs).atZone(ZoneId.systemDefault()).toLocalDate()))
@@ -112,6 +132,7 @@ object Backup {
             val zip = File(pasta, NOME)
             val conteudo = gerar(ctx, zip, c.backupComNotas)
             if (sempre || conteudo != c.backupConteudo) {
+                c.marcarBackupIncompleto("O último backup foi interrompido antes de terminar.")
                 saida(ctx, destino).use { o -> zip.inputStream().use { it.copyTo(o) } }
                 c.backupConteudo = conteudo; c.backupBytes = zip.length()
                 Diario.anotar("Backup feito: ${zip.length() / 1024} KB")
@@ -173,10 +194,12 @@ object Backup {
         a
     }
 
-    /** Troca os dados pelos do backup, guardando antes uma cópia dos atuais. Os próximos backups vão para [origem]. */
+    /** Troca os dados pelos do backup, guardando antes uma cópia dos atuais. Os próximos backups vão para [origem], se ela deixar gravar. */
     fun restaurar(ctx: Context, a: BackupAberto, origem: Uri) {
-        trocar(ctx, a)
-        if (escolher(ctx, origem)) { Central.config.backupMs = a.resumo.criadoMs; Central.config.backupBytes = tamanho(ctx, origem) } else desligar(ctx)
+        val antigo = Central.config.backupDestino
+        val destino = "$origem".takeIf { segurarAcesso(ctx, origem) }
+        try { trocar(ctx, a, destino, tamanho(ctx, origem)) } catch (e: Exception) { if (destino != null && destino != antigo) soltar(ctx, origem); throw e }
+        if (antigo != null && antigo != destino) soltar(ctx, Uri.parse(antigo))
         Diario.anotar("Backup restaurado, de ${Instant.ofEpochMilli(a.resumo.criadoMs)}")
     }
 
@@ -185,45 +208,70 @@ object Backup {
 
     /** Desfaz a última restauração. Desliga o automático, senão estes dados iriam por cima do arquivo restaurado. */
     fun voltar(ctx: Context) {
-        trocar(ctx, conferir(ctx, File(ctx.filesDir, VOLTA).inputStream()))
-        desligar(ctx)
+        val antigo = Central.config.backupDestino
+        trocar(ctx, conferir(ctx, File(ctx.filesDir, VOLTA).inputStream()), null, 0)
+        antigo?.let { soltar(ctx, Uri.parse(it)) }
         Diario.anotar("Restauração desfeita")
     }
 
-    private fun trocar(ctx: Context, a: BackupAberto) {
+    private fun trocar(ctx: Context, a: BackupAberto, destino: String?, bytes: Long) {
+        if (Rotina.dirigindo) throw BackupInvalido("Desligue o motor antes. A viagem em andamento ficaria pela metade.")
         val copia = File(ctx.filesDir, "$VOLTA.novo")
-        gerar(ctx, copia, comNotas = true)
-        ColetaService.parar(ctx)
-        // As notas entram antes: se algo falhar aqui, os dados atuais continuam inteiros.
-        for (n in a.notas) File(Notas.pasta(ctx), n.name).let { if (it.length() != n.length()) n.copyTo(it, overwrite = true) }
-        Central.trocarDados(ctx) {
-            val pasta = a.banco.parentFile!!
-            val marca = File(pasta, "$PRONTO.novo").apply { writeText(JSONObject(a.ajustes).toString()) }
-            if (!marca.renameTo(File(pasta, PRONTO))) throw IOException("Não consegui começar a troca.")
-            concluirTroca(ctx) // daqui em diante, uma queda termina a troca ao abrir o app
-        }
-        copia.renameTo(File(ctx.filesDir, VOLTA))
+        try {
+            try { gerar(ctx, copia, comNotas = true) } catch (e: SQLiteDatabaseCorruptException) { copia.delete(); Diario.falha("Sem cópia dos dados atuais", e) } // o banco com defeito fica guardado inteiro
+            ColetaService.parar(ctx)
+            // As notas entram antes: se algo falhar aqui, os dados atuais continuam inteiros.
+            for (n in a.notas) File(Notas.pasta(ctx), n.name).let { if (it.length() != n.length()) n.copyTo(it, overwrite = true) }
+            val marca = JSONObject().put("ajustes", JSONObject(a.ajustes)).put("destino", destino.orEmpty()).put("feito", a.resumo.criadoMs).put("bytes", bytes)
+            val pronto = File(a.banco.parentFile, PRONTO)
+            naPrincipal { // onde nenhuma tela está lendo o banco
+                Central.trocarDados(ctx) {
+                    val nova = File("$pronto.nova")
+                    nova.outputStream().use { it.write(marca.toString().toByteArray()); it.fd.sync() }
+                    if (!nova.renameTo(pronto)) throw IOException("Não consegui começar a troca.")
+                    concluirTroca(ctx) // daqui em diante, uma queda termina a troca ao abrir o app
+                }
+            }
+        } finally { copia.delete() } // já foi para o lugar, ou a troca não aconteceu
+        Avisador.tirarBackup(ctx)
         ConsumoWidget.atualizar(ctx)
     }
 
-    /** Põe os ajustes e o banco conferidos no lugar dos atuais. Pode ser repetido do começo se o app cair no meio. */
+    private fun naPrincipal(f: () -> Unit) {
+        val t = FutureTask(f, Unit)
+        Handler(Looper.getMainLooper()).post(t)
+        try { t.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+    }
+
+    /**
+     * Põe o banco e os ajustes conferidos no lugar dos atuais. Pode ser repetido do começo se o app cair no meio.
+     * Se o banco não puder ser trocado, nada muda.
+     */
     fun concluirTroca(ctx: Context) {
         val pasta = File(ctx.filesDir, PASTA)
         val marca = File(pasta, PRONTO)
-        if (marca.isFile) {
-            val j = JSONObject(marca.readText())
-            Config(ctx).importar(j.keys().asSequence().associateWith { j.getString(it) })
-            val novo = File(pasta, "consumo.db"); val atual = ctx.getDatabasePath("consumo.db")
+        try {
+            if (!marca.isFile) return
+            val j = JSONObject(marca.readText()); val ajustes = j.getJSONObject("ajustes")
+            val config = Config(ctx)
+            val novo = File(pasta, "consumo.db"); val atual = Banco.arquivo(ctx)
             if (novo.isFile) {
                 atual.parentFile?.mkdirs()
-                for (s in listOf("-wal", "-shm", "-journal")) File(atual.path + s).delete()
+                if (config.bancoEstragado) Banco.separar(atual)
                 if (!novo.renameTo(atual)) throw IOException("Não consegui trocar o banco.")
             }
-        }
-        pasta.deleteRecursively()
+            // Sobras do banco antigo estragariam o novo.
+            for (s in listOf("-wal", "-shm", "-journal")) File(atual.path + s).delete()
+            config.trocar(ajustes.keys().asSequence().associateWith { ajustes.getString(it) }, j.getString("destino").ifEmpty { null }, j.getLong("feito"), j.getLong("bytes"))
+            File(ctx.filesDir, "$VOLTA.novo").let { if (it.isFile) it.renameTo(File(ctx.filesDir, VOLTA)) }
+            marca.delete()
+        } finally { pasta.deleteRecursively(); File(ctx.filesDir, "$VOLTA.novo").delete() }
     }
 
-    private fun tamanho(ctx: Context, u: Uri): Long = try {
-        ctx.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0 } ?: 0
+    private fun tamanho(ctx: Context, u: Uri) = numero(ctx, u, OpenableColumns.SIZE)
+
+    /** Um dado do arquivo, ou zero se o app dele não informar. */
+    private fun numero(ctx: Context, u: Uri, coluna: String): Long = try {
+        ctx.contentResolver.query(u, arrayOf(coluna), null, null, null)?.use { val i = it.getColumnIndex(coluna); if (i >= 0 && it.moveToFirst() && !it.isNull(i)) it.getLong(i) else 0 } ?: 0
     } catch (_: Exception) { 0 }
 }

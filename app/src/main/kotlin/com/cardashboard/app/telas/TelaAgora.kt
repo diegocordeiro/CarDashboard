@@ -8,7 +8,6 @@ import com.cardashboard.app.R
 import com.cardashboard.app.painel.Conteudo
 import com.cardashboard.app.painel.Destaque
 import com.cardashboard.app.painel.Formato
-import com.cardashboard.app.servico.Backup
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.TipoTrip
@@ -37,7 +36,12 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         coluna(10) {
             cheio(linha(12) { peso(nome); addView(conexao) })
             cheio(aviso)
-            if (Central.banco.vazio() && !Backup.ligado && !Central.simulando) cheio(linha(12) {
+            if (Central.config.bancoEstragado) cheio(cartao(4) {
+                setPadding(dp(16), dp(14), dp(16), dp(4))
+                cheio(texto("O Android achou um defeito nos dados do app. Se faltar alguma coisa, restaure o último backup.", 17f, Tema.laranja, true))
+                cheio(linha(12) { peso(link("Restaurar backup") { abrir { TelaBackup(tela) } }); addView(link("Continuar assim") { continuar() }) })
+            })
+            else if (Central.banco.vazio() && !Central.simulando) cheio(linha(12) {
                 peso(texto("Já usava o app em outro celular?", 16f, Tema.CLARO)); addView(link("Restaurar backup") { abrir { TelaBackup(tela) } })
             })
             cheio(coluna(8) { addView(linha(10) { addView(valor); addView(unidade) }); cheio(barra, dp(40)) })
@@ -112,6 +116,10 @@ class TelaAgora(t: MainActivity) : Tela(t) {
             nota.visibility = if (a == null) View.GONE else View.VISIBLE
             if (a != null) { nota.text = a.sinal + a.texto; nota.setTextColor(a.cor) }
         }
+    }
+
+    private fun continuar() = tela.avisar("Continuar com os dados de agora?", "O aviso sai desta tela. Se o backup automático estiver ligado, ele grava estes dados por cima do último.", "Continuar", "Cancelar") {
+        Central.config.bancoEstragado = false; tela.recarregar()
     }
 
     private fun conectar() { if (!ColetaService.iniciar(tela, "botão Conectar")) tela.avisar("Não foi possível conectar", "Permita o acesso a dispositivos próximos nas configurações do Android e escolha o leitor em Ajustes.") }

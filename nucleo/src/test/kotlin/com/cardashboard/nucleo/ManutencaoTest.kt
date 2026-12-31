@@ -53,14 +53,36 @@ class ManutencaoTest {
 
     @Test fun `RF25 so o servico de hoje corrige o hodometro`() {
         val s = servico("2027-07-17", 69_010.0)
-        fun leitura(x: Servico, calculado: Double? = agora, rodouHoje: Double = 0.0) = Manutencao.leituraDe(x, hoje, 5, 7_640.0, calculado, rodouHoje)
+        fun leitura(x: Servico, calculado: Double? = agora, rodouHoje: Double = 0.0) = Manutencao.leituraDe(x, hoje, 5, 7_640.0, calculado, rodouHoje, 0.0)
         assertEquals(LeituraHodometro(5, 69_010.0, 7_640.0), leitura(s))
-        assertNull(leitura(s.copy(dia = hoje.minusDays(1))))
+        assertNull(leitura(s.copy(dia = hoje.minusDays(1), hodometroKm = 68_500.0)))
         assertNotNull("sem valor anterior, qualquer um serve", leitura(s, null))
         // A oficina anotou 68.930 km de manhã, e o carro já rodou 40 km hoje: o painel não está errado.
         assertNull(leitura(s.copy(hodometroKm = 68_930.0), rodouHoje = 40.0))
         assertNull("só confirmou o valor calculado", leitura(s.copy(hodometroKm = agora)))
         assertNotNull(leitura(s.copy(hodometroKm = 68_900.0), rodouHoje = 40.0))
+    }
+
+    @Test fun `RF25 um servico antigo com mais km que o calculado corrige o hodometro`() {
+        // Viagens sem o leitor: o app calcula 68.960, mas a nota de três dias atrás já marca 69.400. Desde então, o app mediu 90 km.
+        val s = servico("2027-07-14", 69_400.0)
+        assertEquals(LeituraHodometro(5, 69_490.0, 7_640.0), Manutencao.leituraDe(s, hoje, 5, 7_640.0, agora, 30.0, 90.0))
+        assertNull("um valor possível não mexe no hodômetro", Manutencao.leituraDe(s.copy(hodometroKm = 68_900.0), hoje, 5, 7_640.0, agora, 30.0, 90.0))
+        assertNull("sem hodômetro informado, quem pergunta é o primeiro uso", Manutencao.leituraDe(s, hoje, 5, 7_640.0, null, 30.0, 90.0))
+        assertEquals("É mais que os 68.960 km que o app calcula hoje. Se estiver certo, o hodômetro do app também será corrigido.", Manutencao.conferir(s, servicos, agora, hoje))
+    }
+
+    @Test fun `RF26 corrigir o hodometro do cadastro corrige o inicio da contagem`() {
+        val p = PlanoRevisao(10_000.0, 12, hoje, 68_960.0, true)
+        fun inicio(p: PlanoRevisao, antes: Double, novo: Double, rodou: Double = 0.0, dia: LocalDate = hoje) = Manutencao.corrigirInicio(p, antes, novo, rodou, dia)?.hodometroKm
+        assertEquals("faltou um dígito, e o carro já rodou 10 km", 68_960.0, inicio(p.copy(hodometroKm = 6_896.0), 6_906.0, 68_970.0)!!, 0.0)
+        // Dias depois, só um valor que não cabe nos km medidos desde o cadastro prova que ele estava errado.
+        val depois = hoje.plusDays(9)
+        assertEquals(68_960.0, inicio(p.copy(hodometroKm = 69_860.0), 70_300.0, 69_400.0, 440.0, depois)!!, 0.0)
+        assertNull("um maior pode ser de viagens sem o leitor", inicio(p, 69_000.0, 69_400.0, 40.0, depois))
+        assertNull("um engano no meio do caminho, já corrigido, não mexe no começo", inicio(p, 700_000.0, 69_000.0, 40.0, depois))
+        assertNull("o app mede um pouco a mais ou a menos que o painel", inicio(p, 78_960.0, 78_800.0, 10_000.0, depois))
+        assertNull(inicio(p, 6_906.0, 6_906.0))
     }
 
     @Test fun `RF24 sugere o hodometro de um dia passado`() {
@@ -74,6 +96,20 @@ class ManutencaoTest {
         assertTrue("$meio", meio in 54_900.0..55_300.0)
         assertEquals(59_950.0, h.em(d("2026-11-14"))!!, 1.0)
         assertNull("nada se sabe antes do primeiro serviço", h.em(d("2024-12-31")))
+    }
+
+    @Test fun `RF24 um hodometro digitado errado e corrigido nao entra na estimativa`() {
+        fun l(dia: String, min: Int, km: Double) = LeituraHodometro(ms(dia) + min * 60_000L, km, 0.0)
+        val certo = HodometroNoTempo(listOf(l("2027-07-01", 5, 68_020.0)), servicos, rodadas, agora, hoje, zona)
+        // Alto ou baixo demais, corrigido no mesmo dia ou depois.
+        for (erro in listOf(l("2027-07-01", 0, 86_020.0), l("2027-06-20", 0, 86_020.0), l("2027-07-01", 0, 6_802.0), l("2027-06-20", 0, 6_802.0), l("2027-06-30", 0, 680_200.0))) {
+            val h = HodometroNoTempo(listOf(erro, l("2027-07-01", 5, 68_020.0)), servicos, rodadas, agora, hoje, zona)
+            for (dia in listOf("2027-06-25", "2027-07-01", "2027-07-10", "2027-07-16")) assertEquals(dia, certo.em(d(dia))!!, h.em(d(dia))!!, 0.0)
+        }
+        assertTrue(certo.em(d("2027-07-10"))!! in 68_500.0..68_700.0)
+        // Sem nenhum serviço que ajude a decidir, vale o que cabe em um dia de estrada.
+        val so = HodometroNoTempo(listOf(l("2027-06-30", 0, 6_802.0), l("2027-07-01", 0, 68_020.0)), emptyList(), rodadas, agora, hoje, zona)
+        assertTrue("${so.em(d("2027-06-30"))}", so.em(d("2027-06-30"))!! in 67_900.0..68_100.0)
     }
 
     @Test fun `RF24 hodometro sugerido nunca volta no tempo`() {
@@ -90,20 +126,20 @@ class ManutencaoTest {
 
     @Test fun `RF24 pede para conferir hodometro fora de ordem`() {
         val s = servico("2026-12-20", 59_000.0)
-        assertEquals("É menos que os 59.950 km do serviço de 14/11/2026, que é anterior.", Manutencao.conferir(s, servicos, agora))
-        assertEquals("É mais que os 62.150 km do serviço de 17/01/2027, que é posterior.", Manutencao.conferir(s.copy(hodometroKm = 62_500.0), servicos, agora))
-        assertNull(Manutencao.conferir(s.copy(hodometroKm = 61_200.0), servicos, agora))
-        assertEquals("O app calcula 68.960 km hoje.", Manutencao.conferir(servico("2027-07-17", 86_960.0), servicos, agora))
-        assertNull(Manutencao.conferir(servico("2027-07-17", 69_500.0), servicos, agora))
-        assertNull("corrigir um serviço não o compara com ele mesmo", Manutencao.conferir(servicos[3].copy(hodometroKm = 60_100.0), servicos, agora))
+        assertEquals("É menos que os 59.950 km do serviço de 14/11/2026, que é anterior.", Manutencao.conferir(s, servicos, agora, hoje))
+        assertEquals("É mais que os 62.150 km do serviço de 17/01/2027, que é posterior.", Manutencao.conferir(s.copy(hodometroKm = 62_500.0), servicos, agora, hoje))
+        assertNull(Manutencao.conferir(s.copy(hodometroKm = 61_200.0), servicos, agora, hoje))
+        assertEquals("O app calcula 68.960 km hoje.", Manutencao.conferir(servico("2027-07-17", 86_960.0), servicos, agora, hoje))
+        assertNull(Manutencao.conferir(servico("2027-07-17", 69_500.0), servicos, agora, hoje))
+        assertNull("corrigir um serviço não o compara com ele mesmo", Manutencao.conferir(servicos[3].copy(hodometroKm = 60_100.0), servicos, agora, hoje))
     }
 
     @Test fun `RF24 mostra quanto rodou a peca que esta saindo`() {
         val novo = Servico(0, hoje, 68_960.0, true)
-        assertEquals(9_010.0, Manutencao.substitui("oleo do motor", novo, servicos)!!, 0.0)
+        assertEquals(Substituida(9_010.0, atual = true), Manutencao.substitui("oleo do motor", novo, servicos))
         assertNull(Manutencao.substitui("Velas", novo, servicos))
-        assertEquals("um serviço antigo tirou a peça que estava no carro na época", 790.0, Manutencao.substitui("Óleo do motor", novo.copy(dia = d("2026-01-01"), hodometroKm = 51_000.0), servicos)!!, 0.0)
-        assertEquals("ao corrigir, compara com a troca anterior", 9_740.0, Manutencao.substitui("Óleo do motor", servicos[3], servicos)!!, 0.0)
+        assertEquals("um serviço antigo tirou a peça que estava no carro na época", Substituida(790.0, atual = false), Manutencao.substitui("Óleo do motor", novo.copy(dia = d("2026-01-01"), hodometroKm = 51_000.0), servicos))
+        assertEquals("ao corrigir, compara com a troca anterior", Substituida(9_740.0, atual = false), Manutencao.substitui("Óleo do motor", servicos[3], servicos))
     }
 
     // Revisão
@@ -115,7 +151,7 @@ class ManutencaoTest {
         assertTrue(p.porKm); assertEquals(Etapa.PERTO, p.etapa); assertEquals("Faltam 990 km", Textos.falta(p))
         assertEquals("cada barra tem a cor do seu limite", listOf(Etapa.PERTO, Etapa.EM_DIA), listOf(p.etapaKm, p.etapaTempo))
         assertTrue("${p.provavel}", p.provavel!! in d("2027-08-05")..d("2027-08-14"))
-        assertEquals("Aos 69.950 km ou em 14/11/2027", Textos.vencimento(59_950.0, p))
+        assertEquals("Aos 69.950 km ou em 14/11/2027", Textos.vencimento(p))
         // Quem roda pouco chega antes no prazo.
         val pouco = Manutencao.proximaRevisao(plano, servicos, 62_000.0, hoje, 8.0)
         assertFalse(pouco.porKm); assertEquals(d("2027-11-14"), pouco.provavel); assertEquals("Faltam 3 meses", Textos.falta(pouco)); assertEquals(Etapa.EM_DIA, pouco.etapa)
@@ -123,9 +159,24 @@ class ManutencaoTest {
 
     @Test fun `RF26 so km ou so tempo`() {
         val km = Manutencao.proximaRevisao(plano.copy(cadaMeses = null), servicos, 64_000.0, hoje, null)
-        assertTrue(km.porKm); assertNull(km.provavel); assertEquals("Faltam 5.950 km", Textos.falta(km)); assertEquals("Aos 69.950 km", Textos.vencimento(59_950.0, km))
+        assertTrue(km.porKm); assertNull(km.provavel); assertEquals("Faltam 5.950 km", Textos.falta(km)); assertEquals("Aos 69.950 km", Textos.vencimento(km))
         val tempo = Manutencao.proximaRevisao(plano.copy(cadaKm = null), servicos, 99_999.0, d("2027-10-20"), 50.0)
-        assertFalse(tempo.porKm); assertEquals(Etapa.PERTO, tempo.etapa); assertEquals("Faltam 25 dias", Textos.falta(tempo)); assertEquals("Em 14/11/2027", Textos.vencimento(59_950.0, tempo))
+        assertFalse(tempo.porKm); assertEquals(Etapa.PERTO, tempo.etapa); assertEquals("Faltam 25 dias", Textos.falta(tempo)); assertEquals("Em 14/11/2027", Textos.vencimento(tempo))
+    }
+
+    @Test fun `RF26 a data e a do limite que chega primeiro`() {
+        // Faltam 900 km, mas a 3 km por dia o prazo termina antes. O destaque é o do limite que já está perto.
+        val p = Manutencao.proximaRevisao(plano, servicos, 69_050.0, d("2027-04-20"), 3.0)
+        assertEquals(Etapa.PERTO, p.etapa); assertTrue(p.porKm); assertEquals("Faltam 900 km", Textos.falta(p)); assertEquals(d("2027-11-14"), p.provavel); assertFalse(p.provavelPorKm)
+        assertEquals("Revisão em 900 km", Textos.tituloAviso(ItemAviso("revisao:x", "Revisão", p)))
+        // Ao contrário: o prazo está perto e os km ainda não.
+        val t = Manutencao.proximaRevisao(plano, servicos, 68_000.0, d("2027-10-20"), 100.0)
+        assertFalse(t.porKm); assertEquals("Faltam 25 dias", Textos.falta(t)); assertEquals(d("2027-11-09"), t.provavel); assertTrue(t.provavelPorKm)
+    }
+
+    @Test fun `RF26 contagem parte do hodometro da revisao mesmo se o app estiver atrasado`() {
+        val p = Manutencao.proximaRevisao(plano, servicos + servico("2027-07-16", 69_400.0, revisao = true), agora, hoje, null)
+        assertEquals(0.0, p.rodouKm, 0.0); assertEquals("Aos 79.400 km ou em 16/07/2028", Textos.vencimento(p))
     }
 
     @Test fun `RF26 contagem comeca no cadastro quando a ultima revisao nao foi informada`() {
@@ -148,12 +199,14 @@ class ManutencaoTest {
     }
 
     @Test fun `RF26 textos na virada do limite`() {
-        fun km(rodou: Double) = Prazo(d("2027-01-01"), hoje, rodou, 10_000.0, null)
+        fun km(rodou: Double) = Prazo(d("2027-01-01"), 0.0, hoje, rodou, 10_000.0, null)
         assertEquals(listOf("Faltam 2 km", "Falta 1 km", "Chegou a hora", "Passou 120 km"), listOf(9_998.0, 9_999.0, 10_000.0, 10_120.0).map { Textos.falta(km(it)) })
         assertEquals(listOf(Etapa.EM_DIA, Etapa.PERTO, Etapa.PASSOU), listOf(8_999.0, 9_000.0, 10_000.0).map { km(it).etapa })
-        fun tempo(dia: String) = Prazo(d("2026-07-17"), d(dia), 0.0, null, 12)
+        fun tempo(dia: String) = Prazo(d("2026-07-17"), 0.0, d(dia), 0.0, null, 12)
         assertEquals(listOf("Faltam 2 dias", "Falta 1 dia", "Vence hoje", "Venceu há 1 dia", "Venceu há 3 dias"), listOf("2027-07-15", "2027-07-16", "2027-07-17", "2027-07-18", "2027-07-20").map { Textos.falta(tempo(it)) })
         assertEquals(listOf(Etapa.EM_DIA, Etapa.PERTO, Etapa.PERTO, Etapa.PASSOU), listOf("2027-06-16", "2027-06-17", "2027-07-17", "2027-07-18").map { tempo(it).etapa })
+        assertEquals(listOf("Faltam 2 meses", "Faltam 60 dias"), listOf("2027-05-17", "2027-05-18").map { Textos.falta(tempo(it)) })
+        assertEquals("dois meses de 31 dias seguidos não viram \"1 meses\"", "Faltam 61 dias", Textos.falta(Prazo(d("2026-08-31"), 0.0, d("2027-07-01"), 0.0, null, 12)))
     }
 
     // Desgaste
@@ -187,7 +240,7 @@ class ManutencaoTest {
 
     @Test fun `RF24 titulo do servico`() {
         assertEquals("Revisão", Manutencao.titulo(servicos[3])); assertEquals("Bateria", Manutencao.titulo(servicos[6]))
-        assertEquals("Mão de obra", Manutencao.titulo(servico("2027-01-01", 1.0, obra = 50.0)))
+        assertEquals("Mão de obra", Manutencao.titulo(servico("2027-01-01", 1.0, obra = 50.0))); assertEquals("Pneus (4)", Manutencao.titulo(servicos[1]))
         assertEquals("Pastilhas e fluido de freio", Manutencao.titulo(servico("2027-01-01", 1.0, peca("Pastilhas"), peca("Fluido de freio"))))
         assertEquals("Pastilhas e mais 2", Manutencao.titulo(servico("2027-01-01", 1.0, peca("Pastilhas"), peca("B"), peca("C"))))
     }
@@ -199,11 +252,11 @@ class ManutencaoTest {
     @Test fun `RF28 avisa mil km antes, uma vez, e de novo ao passar`() {
         assertNull(Avisos.novo(itens(68_949.0), emptyMap()))
         val a = Avisos.novo(itens(68_960.0), Avisos.etapas(itens(68_949.0)))!!
-        assertEquals("Revisão em 990 km", a.titulo); assertEquals("Também na hora: Óleo do motor. No seu ritmo, por volta de 13 de agosto.", a.texto)
+        assertEquals("Revisão em 990 km", a.titulo); assertEquals("Óleo do motor também está na hora. No seu ritmo, por volta de 13 de agosto.", a.texto)
         val avisadas = Avisos.etapas(itens(68_960.0))
         assertNull(Avisos.novo(itens(69_400.0), avisadas))
         val b = Avisos.novo(itens(70_070.0), avisadas)!!
-        assertEquals("Revisão: 120 km além do limite", b.titulo); assertEquals("Rodou 10.120 de 10.000 km. Também na hora: Óleo do motor.", b.texto)
+        assertEquals("Revisão: 120 km além do limite", b.titulo); assertEquals("Rodou 10.120 de 10.000 km. Óleo do motor também está na hora.", b.texto)
         assertNull(Avisos.novo(itens(75_000.0), Avisos.etapas(itens(70_070.0))))
     }
 
@@ -211,9 +264,17 @@ class ManutencaoTest {
         val s = listOf(servicos[3], servico("2028-10-01", 85_000.0, oleo, revisao = true))
         assertNull(Avisos.novo(itens(86_000.0, d("2028-10-14"), s), emptyMap()))
         val a = Avisos.novo(itens(86_000.0, d("2028-10-15"), s), emptyMap())!!
-        assertEquals("Fluido de freio: faltam 30 dias", a.titulo); assertEquals("O prazo termina em 14/11/2028.", a.texto)
+        assertEquals("Fluido de freio vence em 30 dias", a.titulo); assertEquals("O prazo de 24 meses termina em 14/11/2028.", a.texto)
         val b = Avisos.novo(itens(86_000.0, d("2028-11-17"), s), mapOf("fluido de freio:2026-11-14:59950" to Etapa.PERTO))!!
-        assertEquals("Fluido de freio: prazo vencido há 3 dias", b.titulo); assertEquals("O prazo terminou em 14/11/2028.", b.texto)
+        assertEquals("Fluido de freio: prazo vencido há 3 dias", b.titulo); assertEquals("O prazo de 24 meses terminou em 14/11/2028.", b.texto)
+    }
+
+    @Test fun `RF28 frases como nos desenhos aprovados`() {
+        fun titulo(chave: String, nome: String, p: Prazo) = Textos.tituloAviso(ItemAviso(chave, nome, p))
+        assertEquals("Óleo do motor: 120 km além da troca", titulo("oleo do motor:x", "Óleo do motor", Prazo(hoje, 0.0, hoje, 10_120.0, 10_000.0, null)))
+        assertEquals("Óleo do motor vence hoje", titulo("oleo do motor:x", "Óleo do motor", Prazo(d("2026-07-17"), 0.0, hoje, 0.0, null, 12)))
+        val varios = listOf("Revisão", "Óleo do motor", "Pneus").map { ItemAviso(it, it, Prazo(hoje, 0.0, hoje, 9_500.0, 10_000.0, null)) }
+        assertEquals("Óleo do motor e pneus também estão na hora.", Avisos.novo(varios, emptyMap())!!.texto)
     }
 
     @Test fun `RF28 trocar a peca recomeca os avisos`() {
@@ -224,9 +285,9 @@ class ManutencaoTest {
     }
 
     @Test fun `RF28 limite curto nao avisa logo depois da troca`() {
-        fun etapa(rodou: Double) = Prazo(d("2027-07-01"), hoje, rodou, 1_500.0, null).etapa
+        fun etapa(rodou: Double) = Prazo(d("2027-07-01"), 0.0, hoje, rodou, 1_500.0, null).etapa
         assertEquals(Etapa.EM_DIA, etapa(500.0)); assertEquals(Etapa.EM_DIA, etapa(749.0)); assertEquals(Etapa.PERTO, etapa(750.0))
-        assertEquals(Etapa.EM_DIA, Prazo(hoje, hoje, 0.0, null, 1).etapa)
+        assertEquals(Etapa.EM_DIA, Prazo(hoje, 0.0, hoje, 0.0, null, 1).etapa)
     }
 
     @Test fun `RF28 aumentar o limite permite avisar de novo`() {

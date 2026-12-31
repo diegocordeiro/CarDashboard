@@ -15,9 +15,9 @@ Atende RF-30 e RNF-09. O pedido do dono do projeto é um backup como o do WhatsA
 ## Quando
 
 - Frequência: diário (padrão), semanal, mensal ou só quando o motorista tocar.
-- O app confere se está na hora quando a viagem termina, quando é aberto e na rotina de avisos.
+- O app confere se está na hora quando a viagem termina e na rotina de avisos, algumas vezes por dia. Nunca enquanto o motorista escolhe um arquivo.
 - Se nada mudou desde o último, não grava de novo.
-- Se falhar, tenta na próxima ocasião. Após 7 dias sem conseguir, ou dois períodos se forem maiores, avisa uma vez.
+- Se falhar ou for interrompido, refaz na próxima ocasião. Após 7 dias sem conseguir, ou dois períodos se forem maiores, avisa uma vez.
 - A tela mostra a data, o tamanho e o último erro.
 
 ## O que entra
@@ -45,7 +45,13 @@ Ficam de fora o registro de diagnóstico e o serviço que ainda está sendo pree
 - Um backup de versão antiga é atualizado ao abrir, como em uma atualização do app.
 - **Voltar aos dados de antes** desfaz a última restauração. O automático fica desligado, para esses dados não irem por cima do arquivo restaurado.
 - Com o motor ligado, o app não restaura: a viagem em andamento ficaria pela metade.
-- Se o app fechar no meio da troca, ela termina na próxima abertura.
+- Se o app fechar no meio da troca, ela termina na próxima abertura. Se a troca falhar, nada muda.
+
+## Para nunca perder o backup bom
+
+- Com o app vazio, o automático não grava. O botão pergunta antes.
+- O Android apaga um banco de dados com defeito. O CarDashboard não: guarda o arquivo com defeito no celular, abre vazio e oferece restaurar na tela Agora.
+- Depois de um defeito, o automático e a limpeza de notas param até o motorista restaurar ou decidir continuar com os dados de agora.
 
 ## Limites
 

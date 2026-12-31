@@ -19,9 +19,12 @@ Com a última revisão, o app cria um serviço sem peças nem valores, que pode 
 ## Hodômetro (RF-25)
 
 - Hodômetro = último valor informado + km medidos desde então. Usa o contador que nenhum botão zera.
-- Um serviço com a data de hoje também informa o hodômetro, a não ser que o valor caiba nas viagens de hoje: a oficina pode ter anotado antes delas. Um serviço antigo não mexe nele.
+- Um serviço com a data de hoje também informa o hodômetro, a não ser que o valor caiba nas viagens de hoje: a oficina pode ter anotado antes delas.
+- Um serviço antigo só mexe no hodômetro se marcar mais do que o app calcula hoje, o que prova que o app está atrasado. O app pede para conferir antes.
+- Corrigir um serviço só mexe no hodômetro se a data ou os km dele mudarem. Excluir o serviço desfaz o que ele informou.
 - Viagens sem o leitor não são medidas. Para corrigir, o motorista toca no hodômetro, no alto da aba.
-- Ao registrar um serviço antigo, o app sugere o hodômetro daquele dia. Depois do último valor informado, desconta as viagens feitas desde então. Antes dele, estima em linha reta entre os valores conhecidos. Sem base para estimar, deixa em branco.
+- Ao registrar um serviço antigo, o app sugere o hodômetro daquele dia. Depois do último valor informado, desconta as viagens feitas desde então. Antes dele, estima em linha reta entre os valores conhecidos. Um valor digitado errado e corrigido depois não entra na conta. Sem base para estimar, deixa em branco.
+- Em um serviço já gravado, mudar a data não troca os km: o app só mostra a estimativa.
 
 ## Registrar um serviço (RF-24)
 
@@ -31,21 +34,22 @@ Com a última revisão, o app cria um serviço sem peças nem valores, que pode 
 | Data | Hoje, se não mudar. Nunca no futuro |
 | Hodômetro | Vem calculado; o motorista confere |
 | Peças | Nenhuma ou várias, cada uma com nome, quantidade e preço unitário |
-| Nota fiscal | Opcional, por peça: foto ou PDF de até 20 MB. A mesma nota pode servir às outras peças do serviço |
+| Nota fiscal | Opcional, por peça: foto ou PDF de até 20 MB. A mesma nota pode servir às outras peças do serviço. Se elas já tiverem outra, o app pergunta antes de trocar |
 | Mão de obra | Opcional |
 
 - Um serviço precisa ter ao menos uma peça, mão de obra ou ser uma revisão.
 - **Copiar da última revisão** traz peças, quantidades, preços e limites. A nota não é copiada.
 - Escolher uma peça já usada traz o último preço, a quantidade e os limites.
-- O app pede para conferir, sem impedir, um hodômetro fora de ordem em relação aos outros serviços ou mais de 2.000 km acima do calculado.
-- O que está sendo preenchido sobrevive ao fechamento do app.
+- O app pede para conferir, sem impedir, um hodômetro fora de ordem em relação aos outros serviços, mais de 2.000 km acima do calculado ou, em outro dia, acima do de hoje.
+- O que está sendo preenchido sobrevive ao fechamento do app e ao toque em uma notificação.
 - Qualquer serviço pode ser corrigido ou excluído depois. Todas as contas são refeitas.
 - As fotos são reduzidas para no máximo 2.400 pixels no lado maior. Uma nota sem uso é apagada do celular.
 
 ## Próxima revisão (RF-26)
 
 - Conta a partir da revisão mais recente. Se o motorista não informou a última, a contagem começa no cadastro, e uma revisão mais antiga registrada depois não muda isso.
-- Vence no que vier primeiro: km ou tempo.
+- Corrigir o hodômetro no dia do cadastro corrige também o começo da contagem. Depois, só se o novo valor não couber nos km medidos desde então. O motorista pode acertar esse começo em **Mudar**.
+- Vence no que vier primeiro: km ou tempo. O destaque é o do limite em situação mais adiantada, e a data provável é a do que chega primeiro.
 - O ritmo é a média de km por dia nos últimos 60 dias. Precisa de ao menos 7 dias de dados e 1 km por dia. Sem ritmo, não há data provável para os km.
 
 | Situação | Quando | Destaque |
@@ -70,7 +74,7 @@ Em limites curtos, a margem é no máximo metade do limite: uma troca a cada 1.5
 - O app confere os prazos quando a viagem termina e, com o carro parado, algumas vezes por dia entre 8h e 21h.
 - Uma notificação por carro reúne tudo que está perto ou passou.
 - Cada item avisa uma vez ao ficar perto e outra ao passar. Trocar a peça, fazer a revisão ou aumentar o limite recomeça.
-- Nunca avisa com o motor ligado, na tela do carro ou para o carro da simulação.
+- Nunca avisa com o motor ligado, na tela do carro ou para o carro da simulação. Se o leitor sumir com o Android Auto ligado, a viagem ainda não terminou.
 - A aba Manutenção ganha um ponto laranja enquanto houver algo perto ou vencido.
 - Sem permissão de notificação, a aba diz isso e oferece ligar.
 

@@ -92,18 +92,29 @@ class Config(ctx: Context) {
         get() = p.getString("local.rascunhoServico", null)
         set(v) = p.edit().putString("local.rascunhoServico", v).apply()
 
+    /** O Android achou um defeito no banco. Até o motorista decidir, nada vai por cima do último backup. */
+    var bancoEstragado: Boolean
+        get() = p.getBoolean("local.bancoEstragado", false)
+        set(v) { p.edit().putBoolean("local.bancoEstragado", v).commit() }
+
+    /** Enquanto o arquivo está sendo regravado, ele não vale. Se o app morrer no meio, isto continua registrado. */
+    fun marcarBackupIncompleto(motivo: String) { p.edit().remove("local.backupConteudo").putString("local.backupErro", motivo).commit() }
+
     /** Os ajustes que vão para o backup. O que começa com [LOCAL] é só deste celular. */
     fun exportar(): Map<String, String> = p.all.filterKeys { !it.startsWith(LOCAL) }.mapNotNull { (k, v) ->
         when (v) { is Int -> k to "i$v"; is Long -> k to "l$v"; is Boolean -> k to "b$v"; is String -> k to "s$v"; else -> null }
     }.toMap().toSortedMap()
 
-    /** Troca os ajustes pelos do backup. Um valor que esta versão não entende fica de fora. */
-    fun importar(m: Map<String, String>) {
-        val e = p.edit()
-        p.all.keys.filter { !it.startsWith(LOCAL) }.forEach { e.remove(it) }
+    /**
+     * Troca tudo pelos ajustes de um backup, de uma vez só. O que era deste celular também sai: o rascunho é de outro histórico,
+     * e os próximos backups vão para [destino], feito em [feitoMs]. Um valor que esta versão não entende fica de fora.
+     */
+    fun trocar(m: Map<String, String>, destino: String?, feitoMs: Long, bytes: Long) {
+        val e = p.edit().clear()
         for ((k, v) in m) if (!k.startsWith(LOCAL) && v.isNotEmpty()) v.drop(1).let { x ->
             when (v[0]) { 'i' -> x.toIntOrNull()?.let { e.putInt(k, it) }; 'l' -> x.toLongOrNull()?.let { e.putLong(k, it) }; 'b' -> e.putBoolean(k, x == "true"); 's' -> e.putString(k, x) }
         }
+        if (destino != null) e.putString("local.backupDestino", destino).putLong("local.backupMs", feitoMs).putLong("local.backupBytes", bytes).putLong("local.backupDesdeMs", System.currentTimeMillis())
         e.commit()
     }
 

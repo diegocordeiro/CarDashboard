@@ -281,8 +281,8 @@ fun Context.escolher(tituloS: String, itens: List<String>, acao: (Int) -> Unit) 
     AlertDialog.Builder(this).setTitle(tituloS).setItems(itens.toTypedArray()) { _, i -> acao(i) }.setNegativeButton("Cancelar", null).show()
 }
 
-fun Context.avisar(tituloS: String, mensagem: String, sim: String = "OK", nao: String? = null, acao: () -> Unit = {}) {
-    AlertDialog.Builder(this).setTitle(tituloS).setMessage(mensagem).setPositiveButton(sim) { _, _ -> acao() }.apply { nao?.let { setNegativeButton(it, null) } }.show()
+fun Context.avisar(tituloS: String, mensagem: String, sim: String = "OK", nao: String? = null, recusou: () -> Unit = {}, acao: () -> Unit = {}) {
+    AlertDialog.Builder(this).setTitle(tituloS).setMessage(mensagem).setPositiveButton(sim) { _, _ -> acao() }.apply { nao?.let { setNegativeButton(it) { _, _ -> recusou() } } }.show()
 }
 
 /** Salva em Downloads e abre a tela de compartilhar. */

@@ -59,6 +59,10 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
     private val acompanhar = Acompanhar(t, p.acompanhar, p.limiteKm, p.limiteMeses) { a, km, m -> p.acompanhar = a; p.limiteKm = km; p.limiteMeses = m }
     private val total = t.texto("", 24f, forte = true)
     private var guardando = false
+    /** A câmera ou o seletor de arquivos está na frente, e o Android pode fechar o app. */
+    private var pedindo = false
+    /** A última sugestão escolhida preencheu os outros campos. */
+    private var trouxe = false
 
     init { r.retomado = false }
 
@@ -97,7 +101,7 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
         }
     }
 
-    override fun guardar() = guardarRascunho(r, r.mudou || retrato() != inicial)
+    override fun guardar() = guardarRascunho(r, pedindo || r.mudou || retrato() != inicial)
 
     override fun podeSair(): Boolean {
         if (retrato() == inicial) { r.peca = null; return true }
@@ -116,15 +120,17 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
         val l = Manutencao.sugestoes(o.servicos, p.nome).let { s -> if (s.size == 1 && Manutencao.chave(s[0]) == atual) (s + Manutencao.sugestoes(o.servicos, "")).distinctBy(Manutencao::chave) else s }
         l.forEach { s -> sugestoes.addView(pilula(s, Manutencao.chave(s) == atual, Tema.SELECAO, Tema.azul) { usar(s) }) }
         (sugestoes.parent as? View)?.visibility = if (l.isEmpty()) View.GONE else View.VISIBLE
-        val rodou = if (atual.isEmpty()) null else Manutencao.substitui(p.nome, Servico(r.id, r.dia, Entrada.km(r.hodometro) ?: o.hodometroKm ?: 0.0, r.revisao), o.servicos)
-        substitui.visibility = if (rodou == null) View.GONE else View.VISIBLE
-        substituiTexto.text = "Substitui a atual, que rodou ${Textos.km(rodou ?: 0.0)}."
+        val antes = if (atual.isEmpty()) null else Manutencao.substitui(p.nome, Servico(r.id, r.dia, Entrada.km(r.hodometro) ?: o.hodometroKm ?: 0.0, r.revisao), o.servicos)
+        substitui.visibility = if (antes == null) View.GONE else View.VISIBLE
+        antes?.let { substituiTexto.text = "${if (it.atual) "Substitui a atual, que" else "A anterior"} rodou ${Textos.km(it.km)}." }
     }
 
-    /** Uma peça já usada traz a quantidade, o preço e os limites da última vez. */
+    /** Uma peça já usada traz a quantidade, o preço e os limites da última vez. Uma nova só apaga o que a sugestão anterior trouxe. */
     private fun usar(s: String) {
         nome.valor = s
-        Manutencao.ultimaPeca(s, o.servicos)?.let { u -> p.quantidade = u.quantidade; preco.valor = preco(u.precoCada); acompanhar.por(u); somar() }
+        val u = Manutencao.ultimaPeca(s, o.servicos)
+        if (u != null || trouxe) (u ?: Peca(s)).let { p.quantidade = it.quantidade; preco.valor = preco(it.precoCada); acompanhar.por(it); somar() }
+        trouxe = u != null
         (sugestoes.parent as? HorizontalScrollView)?.scrollTo(0, 0)
     }
 
@@ -164,17 +170,22 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
     private fun fotografar() {
         val destino = Notas.uri(tela, "foto", Notas.FOTO)
         Notas.fotoTemporaria(tela).delete()
+        pedindo = true
         tela.pedir(
             Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, destino).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", destino) },
             FOTO, "Não achei um app de câmera. Fotografe por fora e use Foto ou PDF.",
         )
     }
 
-    private fun escolherArquivo() = tela.pedir(
-        Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf")), ARQUIVO, "Não achei o seletor de arquivos.",
-    )
+    private fun escolherArquivo() {
+        pedindo = true
+        tela.pedir(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf")), ARQUIVO, "Não achei o seletor de arquivos.")
+    }
+
+    override fun desistiu() { pedindo = false }
 
     override fun recebeu(pedido: Int, dados: Intent?) {
+        pedindo = false
         val origem: Uri? = dados?.data
         if (pedido == ARQUIVO && origem == null) return
         guardando = true; pintarNota()
@@ -198,14 +209,21 @@ class TelaPeca(t: MainActivity, private val r: Rascunho) : Tela(t) {
             guardando -> tela.avisar("Espere um instante", "A nota ainda está sendo guardada.")
             acompanhar.conferir() -> {
                 val nova = acompanhar.em(Peca(p.nome.trim().replace(Regex("\\s+"), " "), p.quantidade, valor, p.nota))
-                if (p.indice < 0) r.pecas += nova else r.pecas[p.indice] = nova
-                val n = p.nota
-                if (n != null && !p.notaEmTodas) { if (r.notaComum == n) r.notaComum = null }
-                // Só na primeira vez: depois, uma peça sem nota é porque o motorista tirou.
-                else if (n != null && r.notaComum != n) { r.notaComum = n; r.pecas.replaceAll { if (it.nota == null) it.copy(nota = n) else it } }
-                sair()
+                val outras = r.pecas.filterIndexed { i, x -> i != p.indice && x.nota != null && x.nota != p.nota }
+                if (p.nota == null || !p.notaEmTodas || p.nota == p.notaAntes || outras.isEmpty()) concluir(nova, trocar = false)
+                else tela.avisar("Trocar a nota das outras peças?", "Outras peças deste serviço já têm outra nota fiscal.", "Trocar em todas", "Só nesta", { p.notaEmTodas = false; concluir(nova, trocar = false) }) { concluir(nova, trocar = true) }
             }
         }
+    }
+
+    /** Põe a peça no serviço. A nota vai para as que não têm nenhuma e, com [trocar], também para as que têm outra. */
+    private fun concluir(nova: Peca, trocar: Boolean) {
+        if (p.indice < 0) r.pecas += nova else r.pecas[p.indice] = nova
+        val n = nova.nota
+        if (n != null && !p.notaEmTodas) { if (r.notaComum == n) r.notaComum = null }
+        // Só na primeira vez: depois, uma peça sem nota é porque o motorista tirou.
+        else if (n != null && r.notaComum != n) { r.notaComum = n; r.pecas.replaceAll { if (trocar || it.nota == null) it.copy(nota = n) else it } }
+        sair()
     }
 
     companion object { const val MARCA = "peca"; private const val FOTO = 1; private const val ARQUIVO = 2 }

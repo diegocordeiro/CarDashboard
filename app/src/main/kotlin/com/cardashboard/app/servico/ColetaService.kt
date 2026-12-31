@@ -182,8 +182,8 @@ class ColetaService : Service() {
                 else -> "Não consegui falar com o leitor. Feche o Car Scanner, ligue a ignição e confira se o leitor está encaixado."
             }
             if (fase == Fase.ESPERA) Central.gravar()
-            // Em carros que desligam o leitor junto com a ignição, o fim da viagem é ele sumir por um tempo.
-            val acabou = andou && !simulando && (fase == Fase.ESPERA || fase == Fase.PROCURANDO && (desdeMotorMs() ?: 0) > 10 * 60_000)
+            // Em carros que desligam o leitor junto com a ignição, o fim da viagem é ele sumir por um tempo, com a tela do carro desligada.
+            val acabou = andou && !simulando && (fase == Fase.ESPERA || fase == Fase.PROCURANDO && (desdeMotorMs() ?: 0) > 10 * 60_000 && !centralLigada())
             Central.mudarConexao(when (fase) {
                 Fase.PROCURANDO -> Conexao.PROCURANDO
                 Fase.ESPERA -> Conexao.ESPERA

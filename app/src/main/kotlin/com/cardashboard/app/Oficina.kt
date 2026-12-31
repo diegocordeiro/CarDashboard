@@ -28,14 +28,15 @@ class Oficina(val carro: Carro) {
     val plano: PlanoRevisao? = Central.banco.manutencao.plano(carro.id)
     val servicos: List<Servico> = Central.banco.manutencao.servicos(carro.id)
     /** Km no painel do carro, ou nulo até o motorista informar. */
-    val hodometroKm: Double? = if (emUso) Central.hodometroKm else Manutencao.hodometro(leituras.lastOrNull(), estado?.rodado?.km ?: 0.0)
+    val hodometroKm: Double? = Manutencao.hodometro(leituras.lastOrNull(), if (emUso) Central.rodadoKm else estado?.rodado?.km ?: 0.0)
 
     /** As viagens gravadas e a atual, que o banco só recebe quando a próxima começa. */
     val rodadas: List<Rodada> by lazy {
         val a = if (emUso) Central.painel.a else estado?.a ?: Trip()
         Central.banco.viagens(carro.id, "A", Int.MAX_VALUE).map { Rodada(dia(it.comecoMs), it.trip) } + listOfNotNull(if (a.km > 0 && a.inicioMs > 0) Rodada(dia(a.inicioMs), a) else null)
     }
-    val rodouHojeKm: Double get() = rodadas.filter { it.dia == hoje }.sumOf { it.trip.km }
+    /** Km medidos do começo de [dia] até agora. As amostras incluem uma viagem que o motorista zerou. */
+    fun rodouDesdeKm(dia: LocalDate): Double = maxOf(rodadas.filter { it.dia >= dia }.sumOf { it.trip.km }, Central.banco.kmDesde(carro.id, dia.atStartOfDay(zona).toInstant().toEpochMilli()))
     private val ritmo by lazy { Manutencao.ritmoKmDia(rodadas, hoje) }
 
     val revisao: Prazo? by lazy { val p = plano; val km = hodometroKm; if (p == null || km == null) null else Manutencao.proximaRevisao(p, servicos, km, hoje, ritmo) }
@@ -45,7 +46,9 @@ class Oficina(val carro: Carro) {
     /** Há algo perto ou vencido. Não lê as viagens, para poder ser visto a toda hora. */
     val temAviso: Boolean get() = hodometroKm?.let { km -> Avisos.itens(plano, servicos, km, hoje, null).any { it.prazo.etapa != Etapa.EM_DIA } } ?: false
     val custos by lazy { Custos(rodadas, servicos) }
-    val noTempo: HodometroNoTempo? by lazy { hodometroKm?.let { HodometroNoTempo(leituras, servicos, rodadas, it, hoje, zona) } }
+    val noTempo: HodometroNoTempo? by lazy { noTempoSem(0) }
+    /** O mesmo sem contar com um serviço, para estimar o hodômetro dele em outra data. */
+    fun noTempoSem(servico: Long): HodometroNoTempo? = hodometroKm?.let { HodometroNoTempo(leituras, servicos.filter { s -> s.id != servico }, rodadas, it, hoje, zona) }
 
     val ultimaLeitura get() = leituras.lastOrNull()
     fun dia(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zona).toLocalDate()
