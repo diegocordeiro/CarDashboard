@@ -71,13 +71,13 @@ def hodometro():
 
 # 2: primeiro uso com a última revisão, letra grande, Fold aberto e sensores
 def primeiro():
-    limpar(); abrir(); aba('Manutenção'); digitar('No painel do carro','61500'); fechar(); digitar('Distância','10000'); fechar(); digitar('Tempo','12'); fechar(); bater(achar('Data: ') or achar('Escolher')); time.sleep(1.5); foto('2a-calendario',250); diz('calendario: '+' | '.join(textos())[:200])
+    limpar(); abrir(); aba('Manutenção'); digitar('No painel do carro','61500'); fechar(); digitar('Distância','10000'); fechar(); digitar('Tempo','12'); fechar(); bater(achar('Data: ') or achar('Escolher')); time.sleep(1.5); foto('2a-calendario',160); diz('calendario: '+' | '.join(textos())[:200])
     bater(achar('Previous month') or achar('Mês anterior')); time.sleep(1); x=[b for t,b in nos() if t in('14','14 November 2026') or t.startswith('14 ')]; bater(x[0]); confirmar('OK'); diz('data: '+' | '.join(textos())[-250:])
     bater(achar('Salvar',exato=True)); diz('falta km: '+' | '.join(textos())[-250:]); b=achar('Hodômetro',1); fechar(); digitar('Hodômetro','59950',1); fechar(); foto('2b-ultima',300); bater(achar('Salvar',exato=True)); time.sleep(1.5); foto('2c-pronto',300); diz(' | '.join(textos())); aba('Serviços'); foto('2d-completar',250); diz(' | '.join(textos())); tabelas('b1.db','plano','hodometro','servico')
 def grande():
-    data('071712002027.00'); limpar(); prova('manutencao'); sh('settings put system font_scale 1.3'); time.sleep(3); abrir(); aba('Manutenção'); foto('2e-letra',260); bater(achar('Óleo do motor')); foto('2f-letra-peca',330); sh('input keyevent 4'); time.sleep(1); aba('Serviços'); foto('2g-letra-servicos',300); aba('Custos'); bater(achar('Ano',exato=True)); foto('2h-letra-custos',330)
-    aba('Revisão'); bater(achar('Registrar serviço')); bater(achar('Copiar da última')); time.sleep(4); foto('2i-letra-form',330); bater(achar('Óleo do motor')); foto('2j-letra-peca',330); sh('settings put system font_scale 1.0'); time.sleep(2)
-def fold(): sh('am','force-stop',P); tela(1968,2184,368); abrir(); aba('Manutenção'); foto('2k-aberto',420); aba('Custos'); foto('2l-aberto-custos',420); tela(1080,2520,420)
+    data('071712002027.00'); limpar(); prova('manutencao'); sh('input keyevent 3'); sh('am','force-stop',P); sh('settings put system font_scale 1.3'); time.sleep(3); abrir(); aba('Manutenção'); foto('2e-letra',260); bater(achar('Óleo do motor')); foto('2f-letra-peca',260); sh('input keyevent 4'); time.sleep(1); aba('Serviços'); foto('2g-letra-servicos',260); aba('Custos'); bater(achar('Ano',exato=True)); foto('2h-letra-custos',260)
+    aba('Revisão'); bater(achar('Registrar serviço')); bater(achar('Copiar da última')); time.sleep(4); foto('2i-letra-form',260); bater(achar('Óleo do motor')); foto('2j-letra-peca',260); sh('settings put system font_scale 1.0'); time.sleep(2)
+def fold(): sh('am','force-stop',P); tela(1968,2184,368); abrir(); aba('Manutenção'); foto('2k-aberto',360); aba('Custos'); foto('2l-aberto-custos',360); tela(1080,2520,420)
 
 # 3: backup e restauração
 def guardar():
@@ -151,7 +151,7 @@ def meio_ruim():
             except Exception: return False
         if inteiro[(n-1)*4096]==13 and le('SELECT * FROM carro') and le('SELECT * FROM amostra') and le('SELECT * FROM servico') and le('SELECT * FROM plano') and le('SELECT * FROM hodometro') and le('SELECT * FROM peca') and not le('SELECT * FROM viagem'): escolhida=n; y.close(); break
         y.close()
-    diz(f'pagina {escolhida} de {len(inteiro)//4096}'); banco('g2.db'); abrir(); aba('Agora'); diz('abriu: '+' | '.join(textos())[:120]); bater(achar('Viagens',exato=True)); time.sleep(4); diz('depois da aba: vivo="'+sh('pidof',P)+'" '+' | '.join(textos())[:200])
+    diz(f'pagina {escolhida} de {len(inteiro)//4096}'); banco('g2.db'); abrir(); aba('Agora'); diz('abriu: '+' | '.join(textos())[:120]); diz('notificacao: '+sh('dumpsys notification --noredact | grep -E "android.title=|android.text=" | grep -iE "backup|defeito"')[:300]); bater(achar('Viagens',exato=True)); time.sleep(4); diz('depois da aba: vivo="'+sh('pidof',P)+'" '+' | '.join(textos())[:200])
     sh('input keyevent 3'); abrir(); aba('Agora') if achar('Agora',exato=True) else None; foto('5c-segunda-vez',300); diz(' | '.join(textos())[:400]); diz(sh(f'run-as {P} ls databases')); abrir(); aba('Viagens'); diz('viagens: '+' | '.join(textos())[:200])
     n=puxar('g3.db'); diz(f"recuperadas {n.execute('SELECT count(*) FROM viagem').fetchone()} de 204, {n.execute('SELECT count(*) FROM peca').fetchone()} de 16 pecas, {n.execute('PRAGMA integrity_check').fetchone()}")
     abrir(); aba('Manutenção'); diz('manutencao: '+' | '.join(textos())[:200]); sh(f'cmd jobscheduler run -f {P} 1'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(2); foto('5d-parado',240); diz('avisos: '+' | '.join(textos())[150:500]); sh('cmd statusbar collapse'); abrir()
