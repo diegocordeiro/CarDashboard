@@ -57,7 +57,7 @@ Uma tela no celular conecta ao ELM327 pareado e gera um relatório.
 
 1. Conectar por Bluetooth clássico (SPP). Se falhar, informar o erro e se o aparelho anuncia BLE.
 2. Inicializar: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATSP0`. Registrar `ATI` e `ATDPN`.
-3. Consultar `0100`, `0120`, `0140` e `0160` para listar os PIDs declarados.
+3. Consultar `0100`, `0120`, `0140` e assim por diante, até `01A0`, enquanto o carro declarar o grupo seguinte.
 4. Ler os PIDs de interesse por 60 s e gravar o valor bruto, o convertido e a latência.
 
 ### PIDs de interesse
@@ -77,6 +77,7 @@ Uma tela no celular conecta ao ELM327 pareado e gera um relatório.
 | 44 | Relação ar-combustível comandada | Fórmula 2 |
 | 51, 52 | Tipo de combustível e % de etanol | Mistura |
 | 5E | Vazão de combustível | Fórmula 1 |
+| 31, A6 | Distância desde que as falhas foram apagadas e hodômetro | Só no teste, para saber se o app pode conferir o hodômetro sozinho (RF-25) |
 
 ### Detecção automática
 

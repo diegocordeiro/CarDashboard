@@ -121,7 +121,7 @@ fun duracao(ms: Long): String {
     return when { m < 60 -> "$m min"; m < 24 * 60 -> "${m / 60} h ${m % 60} min"; m < 48 * 60 -> "1 dia"; else -> "${m / 1440} dias" }
 }
 
-private fun MainActivity.topo(titulo: String, sub: String) = linha(12) {
+fun MainActivity.topo(titulo: String, sub: String) = linha(12) {
     addView(botaoSeta("‹", "Voltar", Tema.CARTAO) { voltar() })
     peso(coluna(2) { addView(texto(titulo, 22f, forte = true).apply { isAccessibilityHeading = true }); addView(texto(sub, 17f, Tema.suave)) })
 }

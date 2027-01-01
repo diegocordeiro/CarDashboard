@@ -15,10 +15,11 @@ Muitos carros não mostram consumo no painel. O CarDashboard lê os sensores por
 - Temperatura do ar de admissão, com mínima e máxima da viagem.
 - Na tela inicial do Android Auto, um cartão ao lado do mapa. Com o app aberto, quatro abas com os números grandes.
 - No celular, custo em reais, histórico com gráficos, abastecimentos e um widget.
+- Manutenção: próxima revisão, desgaste das peças, avisos e custos por mês, ano e km.
 
 O cálculo considera a mistura de etanol e gasolina, com o percentual de etanol da gasolina ajustável. Dá para cadastrar mais de um carro.
 
-O app só lê dados: não apaga falhas nem altera nada no carro. Também não usa internet nem localização, e tudo fica no celular.
+O app só lê dados: não apaga falhas nem altera nada no carro. Também não usa internet nem localização. Tudo fica no celular, a não ser que você ligue o [backup](#backup-no-google-drive).
 
 ## O que você precisa
 
@@ -35,7 +36,7 @@ O app só lê dados: não apaga falhas nem altera nada no carro. Também não us
 
 O GitHub apaga os arquivos antigos depois de algum tempo. Se o APK não aparecer, abra um build mais novo.
 
-**Para atualizar, instale por cima.** Desinstalar apaga o histórico.
+**Para atualizar, instale por cima.** Desinstalar apaga o histórico. Se precisar, faça um backup antes.
 
 ## Primeiro uso no carro
 
@@ -69,6 +70,27 @@ Depois, faça dois ajustes que melhoram o resultado:
 | Quero ver quais sensores o carro informa | Use **Ajustes > Sensores do carro** |
 
 Para conhecer o app sem carro, ligue **Ajustes > Simular um carro**. Os dados falsos ficam separados dos reais.
+
+## Manutenção do carro
+
+Na aba **Manutenção**, informe o hodômetro, de quanto em quanto fazer a revisão e, se lembrar, a última. Daí em diante, o app soma os km de cada viagem.
+
+- **Revisão:** quanto falta, por km e por tempo, e os km rodados de cada peça acompanhada.
+- **Serviços:** peças, preços, nota fiscal em foto ou PDF e mão de obra. Para repetir uma revisão, toque em **Copiar da última revisão**.
+- **Custos:** combustível e manutenção juntos, com o R$ por km.
+
+Para ser avisado da troca de óleo, por exemplo, ligue **Acompanhar o desgaste** ao lançar a peça e informe o limite. O aviso chega ao celular 1.000 km ou 30 dias antes, ao fim de uma viagem.
+
+Viagens feitas sem o leitor não entram na conta. De vez em quando, compare com o painel do carro e corrija tocando no hodômetro.
+
+## Backup no Google Drive
+
+Funciona como o do WhatsApp, usando o app do Google Drive que já está no celular.
+
+- **Para ligar:** em **Ajustes > Backup**, toque em **Escolher o Google Drive**, abra o Drive no menu da tela seguinte e toque em **Salvar**. O arquivo passa a ser atualizado sozinho, todo dia.
+- **Para restaurar em outro celular:** instale o app e o Google Drive, abra a mesma tela e toque em **Restaurar um backup**.
+
+O arquivo leva o histórico, a manutenção, as notas e os ajustes. Ele não tem senha: quem entra na sua conta do Google consegue abrir. Use cada arquivo em um celular só, porque o último a gravar substitui o anterior.
 
 ## Compilar sua própria versão
 
@@ -120,7 +142,7 @@ O Android só aceita uma atualização assinada com a mesma chave. Por isso, um 
 - O consumo é calculado, não medido. Quando o carro não informa o fluxo de ar, como na ix35, o app estima pela pressão do coletor. A precisão ainda não foi medida contra a bomba.
 - O Android Auto trata o CarDashboard como app de mídia. Por isso o cartão tem um botão de pausar e pode ocupar o lugar da música.
 - A autonomia é uma estimativa. Não conte com os últimos quilômetros.
-- Os dados ficam só no celular, sem backup.
+- O hodômetro da manutenção é a soma do que o leitor mede. Se o carro andar sem o leitor, é preciso corrigir.
 
 ## Para desenvolvedores
 

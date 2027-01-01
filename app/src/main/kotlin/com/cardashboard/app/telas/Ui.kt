@@ -1,6 +1,7 @@
 package com.cardashboard.app.telas
 
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -13,17 +14,24 @@ import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.provider.MediaStore
+import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextWatcher
+import android.text.method.DigitsKeyListener
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
@@ -34,6 +42,9 @@ import com.cardashboard.app.painel.Fontes
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.painel.NOITE
 import com.cardashboard.nucleo.contratos.Painel
+import com.cardashboard.nucleo.manutencao.Entrada
+import com.cardashboard.nucleo.manutencao.Textos
+import java.time.LocalDate
 
 /** Peças visuais do app, sem bibliotecas externas. Medidas em dp e sp. */
 object Tema {
@@ -89,10 +100,144 @@ fun Context.campo(rotulo: String, valor: String, numero: Boolean = true): Pair<V
         setText(valor); textSize = 26f; setTextColor(Tema.texto); typeface = Fontes.forte(context); id = View.generateViewId()
         background = forma(context, Tema.fundo, 14, Tema.BORDA); setPadding(dp(16), dp(14), dp(16), dp(14)); isSingleLine = true
         inputType = if (numero) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        if (numero) keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789,.")
+        if (numero) keyListener = DigitsKeyListener.getInstance("0123456789,.")
     }
     return coluna(8) { addView(texto(rotulo, 16f, Tema.suave).apply { labelFor = e.id }); cheio(e) } to e
 }
+
+enum class TipoCampo { KM, REAIS, MESES, NOME }
+
+/** Um campo com a unidade dentro, à direita. Em km, os pontos de milhar aparecem sozinhos. */
+class Campo(ctx: Context, rotulo: String, valor: String, tipo: TipoCampo, mudou: (String) -> Unit = {}) {
+    val texto = EditText(ctx).apply {
+        setText(valor); textSize = 24f; setTextColor(Tema.texto); typeface = Fontes.forte(ctx); id = View.generateViewId(); isSingleLine = true
+        background = forma(ctx, Tema.fundo, 14, Tema.BORDA); minHeight = ctx.dp(60)
+        inputType = when (tipo) { TipoCampo.NOME -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; TipoCampo.REAIS -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; else -> InputType.TYPE_CLASS_NUMBER }
+        when (tipo) { TipoCampo.KM -> keyListener = DigitsKeyListener.getInstance("0123456789."); TipoCampo.REAIS -> keyListener = DigitsKeyListener.getInstance("0123456789,."); else -> Unit }
+        filters = arrayOf(*filters, InputFilter.LengthFilter(when (tipo) { TipoCampo.KM -> 9; TipoCampo.REAIS -> 10; TipoCampo.MESES -> 3; TipoCampo.NOME -> 60 }))
+        if (tipo == TipoCampo.KM) addTextChangedListener(Milhar(this))
+        aoMudar(mudou)
+    }
+    val view: View = ctx.run {
+        val unidade = when (tipo) { TipoCampo.KM -> "km"; TipoCampo.MESES -> "meses"; else -> null }?.let { texto(it, 18f, Tema.suave) }
+        texto.setPadding(dp(14), dp(8), dp(14) + (unidade?.let { (it.paint.measureText(it.text.toString()) + dp(8)).toInt() } ?: 0), dp(8))
+        coluna(6) {
+            if (rotulo.isEmpty()) unidade?.labelFor = texto.id else addView(texto(rotulo, 16f, Tema.suave).apply { labelFor = texto.id })
+            cheio(FrameLayout(context).apply {
+                addView(texto, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                unidade?.let { addView(it, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(16) }) }
+            })
+        }
+    }
+
+    var valor: String get() = texto.text.toString(); set(v) { if (v != valor) { texto.setText(v); texto.setSelection(texto.length()) } }
+    val vazio get() = valor.isBlank()
+    // Nulo se o campo estiver vazio ou com um valor que não serve.
+    val km: Double? get() = Entrada.km(valor)?.takeIf { it >= 1 }
+    val meses: Int? get() = valor.toIntOrNull()?.takeIf { it in 1..240 }
+    val reais: Double? get() = Entrada.reais(valor)
+    fun marcar(erro: String) { texto.error = erro; texto.requestFocus() }
+}
+
+/** Refaz os pontos de milhar a cada tecla, sem tirar o cursor do lugar. */
+private class Milhar(private val e: EditText) : TextWatcher {
+    private var refazendo = false
+    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+    override fun afterTextChanged(s: Editable) {
+        if (refazendo) return
+        val certo = s.filter { it.isDigit() }.take(7).toString().toDoubleOrNull()?.let(Textos::numero) ?: ""
+        if (certo == s.toString()) return
+        val depois = s.drop(e.selectionEnd.coerceIn(0, s.length)).count { it.isDigit() } // dígitos à direita do cursor
+        refazendo = true
+        s.replace(0, s.length, certo)
+        refazendo = false
+        var p = certo.length; var n = depois
+        while (p > 0 && n > 0) if (certo[--p].isDigit()) n--
+        e.setSelection(p.coerceAtMost(e.length()))
+    }
+}
+
+fun EditText.aoMudar(f: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+    override fun afterTextChanged(s: Editable) = f(s.toString())
+})
+
+/** Uma data com a mesma cara dos campos. Abre o calendário, que não aceita dias futuros. */
+class CampoData(private val ctx: Context, private val rotulo: String, dia: LocalDate?, private val mudou: (LocalDate) -> Unit) {
+    private val texto = ctx.texto("", 24f, forte = true).apply {
+        background = RippleDrawable(ColorStateList.valueOf(0x30FFFFFF), forma(ctx, Tema.fundo, 14, Tema.BORDA), null); minHeight = ctx.dp(60); gravity = Gravity.CENTER_VERTICAL
+        setPadding(ctx.dp(14), ctx.dp(8), ctx.dp(8), ctx.dp(8)); isClickable = true; isFocusable = true; maxLines = 1; setOnClickListener { escolher() }
+    }
+    val view: View = ctx.coluna(6) { addView(ctx.texto(rotulo, 16f, Tema.suave).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }); cheio(texto) }
+    var dia: LocalDate? = null; private set
+    init { por(dia) }
+
+    private fun por(d: LocalDate?) {
+        dia = d; texto.text = d?.let(Textos::data) ?: "Escolher"; texto.setTextColor(if (d == null) Tema.azul else Tema.texto)
+        texto.contentDescription = "$rotulo: ${d?.let(Textos::data) ?: "não informado"}. Toque para escolher."
+    }
+
+    private fun escolher() {
+        val d = dia ?: LocalDate.now()
+        DatePickerDialog(ctx, { _, a, m, x -> LocalDate.of(a, m + 1, x).let { por(it); mudou(it) } }, d.year, d.monthValue - 1, d.dayOfMonth).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+    }
+}
+
+/** Escolhas lado a lado, com a atual destacada. */
+fun Context.escolha(nomes: List<String>, atual: Int, acao: (Int) -> Unit) = linha(10) {
+    nomes.forEachIndexed { i, s ->
+        peso(texto(s, 18f, forte = true).apply {
+            gravity = Gravity.CENTER; minHeight = dp(56); isClickable = true; isFocusable = true; isSelected = i == atual
+            background = forma(context, if (i == atual) Tema.SELECAO else Tema.CARTAO, 14, if (i == atual) Tema.azul else Tema.LINHA)
+            setOnClickListener { acao(i) }
+        })
+    }
+}
+
+/** As seções de uma tela. */
+fun Context.secoes(nomes: List<String>, atual: Int, acao: (Int) -> Unit) = linha(4) {
+    background = forma(context, Tema.CARTAO); setPadding(dp(4), dp(4), dp(4), dp(4))
+    nomes.forEachIndexed { i, s ->
+        peso(texto(s, 18f, if (i == atual) Tema.fundo else Tema.suave, true).apply {
+            gravity = Gravity.CENTER; minHeight = dp(48); isClickable = true; isFocusable = true; isSelected = i == atual
+            if (i == atual) background = forma(context, Tema.texto, 10)
+            setOnClickListener { acao(i) }
+        })
+    }
+}
+
+fun Context.pilula(s: String, ativa: Boolean, fundo: Int = Tema.BOTAO, borda: Int = Tema.suave, acao: () -> Unit) = texto(s, 17f, if (ativa) Tema.texto else Tema.CLARO, true).apply {
+    background = RippleDrawable(ColorStateList.valueOf(0x30FFFFFF), forma(context, if (ativa) fundo else Tema.fundo, 24, if (ativa) borda else Tema.BOTAO), null)
+    gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(12), 0, dp(12), 0); maxLines = 1; isClickable = true; isFocusable = true; isSelected = ativa; setOnClickListener { acao() }
+}
+
+/** Sugestões que rolam para o lado, até a borda da tela. */
+fun Context.trilho(conteudo: LinearLayout): View = HorizontalScrollView(this).apply {
+    isHorizontalScrollBarEnabled = false; clipToPadding = false; addView(conteudo)
+}
+
+/** Itens em um cartão só, separados por uma linha. */
+fun <T> Context.lista(itens: List<T>, f: (T) -> View) = coluna {
+    background = forma(context, Tema.CARTAO, 16)
+    itens.forEachIndexed { i, x -> if (i > 0) cheio(divisoria(Tema.BOTAO, 0)); cheio(f(x)) }
+}
+
+/** O título de um trecho da tela, com um detalhe à direita. */
+fun Context.trecho(titulo: String, lado: View? = null) = linha(12) {
+    peso(texto(titulo, 18f, forte = true).apply { isAccessibilityHeading = true }); lado?.let { addView(it) }
+}
+
+fun Context.vazio(titulo: String, sub: String) = coluna(6) {
+    background = forma(context, Tema.fundo, 16, Tema.BOTAO); setPadding(dp(16), dp(16), dp(16), dp(16))
+    addView(texto(titulo, 19f, forte = true)); addView(texto(sub, 17f, Tema.suave))
+}
+
+fun Context.seta(s: String, descricao: String, ativa: Boolean, acao: () -> Unit) = botaoSeta(s, descricao, Tema.LINHA, acao).apply { isEnabled = ativa; alpha = if (ativa) 1f else 0.35f }
+
+/** Em uma coluna, cada texto ocupa a largura toda; quem alinha é o próprio texto. */
+fun alinhar(v: View, lado: Int) { val g = v as ViewGroup; for (i in 0 until g.childCount) (g.getChildAt(i) as? TextView)?.gravity = lado }
 
 /** Aceita "46", "46,5" e "46.5". */
 fun EditText.numero(): Double? = text.toString().trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
@@ -136,8 +281,8 @@ fun Context.escolher(tituloS: String, itens: List<String>, acao: (Int) -> Unit) 
     AlertDialog.Builder(this).setTitle(tituloS).setItems(itens.toTypedArray()) { _, i -> acao(i) }.setNegativeButton("Cancelar", null).show()
 }
 
-fun Context.avisar(tituloS: String, mensagem: String, sim: String = "OK", nao: String? = null, acao: () -> Unit = {}) {
-    AlertDialog.Builder(this).setTitle(tituloS).setMessage(mensagem).setPositiveButton(sim) { _, _ -> acao() }.apply { nao?.let { setNegativeButton(it, null) } }.show()
+fun Context.avisar(tituloS: String, mensagem: String, sim: String = "OK", nao: String? = null, recusou: () -> Unit = {}, acao: () -> Unit = {}) {
+    AlertDialog.Builder(this).setTitle(tituloS).setMessage(mensagem).setPositiveButton(sim) { _, _ -> acao() }.apply { nao?.let { setNegativeButton(it) { _, _ -> recusou() } } }.show()
 }
 
 /** Salva em Downloads e abre a tela de compartilhar. */
@@ -171,6 +316,24 @@ class ProporcaoView(ctx: Context, private val cor: Int, private val resto: Int) 
 
 /** Uma barra entre duas frações da largura. Nulo é um trecho sem dados e fica vazio. */
 class Barra(val de: Double, val ate: Double, val kmL: Double?)
+
+/** Uma barra de custo: combustível e, depois dele, manutenção. As frações são da largura toda. */
+class CustoView(ctx: Context, private val combustivel: Double, private val manutencao: Double, private val cor: Int = Tema.azul) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density
+        val a = (width * combustivel).toFloat(); val b = (width * (combustivel + manutencao)).toFloat()
+        val vao = if (a > 0 && manutencao > 0) 2 * d else 0f
+        // Só a ponta da barra é arredondada. O que existe aparece, mesmo que seja pouco.
+        fun trecho(de: Float, ate: Float, x: Int, ponta: Boolean) {
+            p.color = x; val fim = maxOf(ate, de + 2 * d).coerceAtMost(width.toFloat())
+            if (ponta && fim - de > 4 * d) { c.drawRoundRect(de, 0f, fim, height.toFloat(), 4 * d, 4 * d, p); c.drawRect(de, 0f, fim - 4 * d, height.toFloat(), p) } else c.drawRect(de, 0f, fim, height.toFloat(), p)
+        }
+        if (combustivel > 0) trecho(0f, a, TelaManutencao.COMBUSTIVEL, manutencao <= 0)
+        if (manutencao > 0) trecho(a + vao, b, cor, true)
+    }
+}
 
 /** Consumo em barras, com a média tracejada. [rotulos] vão no eixo de baixo, na fração indicada. */
 class BarrasView(ctx: Context, private val barras: List<Barra>, private val media: Double?, private val rotulos: List<Pair<Double, String>>, descricao: String) : View(ctx) {

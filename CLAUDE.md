@@ -26,8 +26,10 @@ Cada pacote tem um único agente responsável por vez.
 | `nucleo/obd` | Comandos, respostas, sensores, simulador | `contratos` |
 | `nucleo/calculo` | Vazão, mistura, tanque | `contratos` |
 | `nucleo/trips` | A, B, geral, custo, autonomia, calibração | `contratos`, `calculo` |
-| `app/dados` | SQLite e configurações | `nucleo` |
-| `app/servico` | Bluetooth e coleta em segundo plano | `nucleo`, `Central` |
+| `nucleo/manutencao` | Hodômetro, revisão, desgaste, avisos e custos | `contratos` |
+| `nucleo/backup` | Formato do arquivo de backup | nada |
+| `app/dados` | SQLite, configurações e notas fiscais | `nucleo` |
+| `app/servico` | Bluetooth, coleta em segundo plano, avisos e backup | `nucleo`, `dados`, `Central` |
 | `app/painel` | Desenho do painel em bitmap | `nucleo` |
 | `app/carro` | Cartão de mídia e widget | `painel`, `Central` |
 | `app/telas` | Telas do celular | todos |
@@ -43,7 +45,8 @@ Cada pacote tem um único agente responsável por vez.
 ## Regras invioláveis
 
 - **O carro é só leitura.** Envie apenas comandos `AT` da lista permitida e consultas OBD dos modos `01` e `09`. A única exceção é a leitura `220052` (percentual de etanol), com o carro parado. Nunca envie o modo `04` (apaga falhas) nem comandos de escrita. O bloqueio fica no código, com teste.
-- Não peça permissão de internet nem de localização.
+- Não peça permissão de internet nem de localização. O backup sai só pelo arquivo que o motorista escolheu (RF-30).
+- Restaurar um backup exige conferir o arquivo inteiro e guardar antes uma cópia dos dados atuais.
 - Não invente dados. Um intervalo sem leitura maior que 5 s é registrado como falha.
 - Média = km totais / litros totais. Nunca use a média das leituras instantâneas.
 - O percentual de etanol na gasolina é configurável (RF-20). Cada abastecimento grava uma cópia do valor vigente. Mudar o ajuste nunca recalcula abastecimentos, viagens ou o que já está no tanque.

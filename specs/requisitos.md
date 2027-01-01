@@ -17,13 +17,15 @@ A versão 1 é de uso pessoal, instalada direto no celular Android, com um leito
 | Total (geral) | Acumula tudo e nunca zera sozinho |
 | Combustível | Etanol e gasolina misturados. Usa o percentual informado pelo carro, se houver; senão, estima pelos abastecimentos |
 | Conexão | Automática, sem tocar no celular |
-| Extras na versão 1 | Histórico de viagens, custo em reais e autonomia restante |
+| Manutenção | Revisão por km e tempo, desgaste das peças e custos, a partir dos km que o app mede |
+| Backup | Como o do WhatsApp: automático, no Google Drive do motorista. O app do Drive envia; o CarDashboard segue sem internet |
+| Extras na versão 1 | Histórico de viagens, custo em reais, autonomia restante, manutenção e backup |
 | Agentes | Claude Code |
 | Celular | Galaxy Z Fold7 com One UI 9 (Android 17) |
 | Sensores | Detecção automática. MAF confirmado no Car Scanner; vazão de combustível a verificar |
 | Visual | Prioridade para leitura rápida, com o consumo instantâneo do Nissan Versa 2024 como referência |
 
-Ficam fora da versão 1: iPhone, Play Store, leitura de falhas do motor, nuvem e exportação de dados.
+Ficam fora da versão 1: iPhone, Play Store e leitura de falhas do motor.
 
 ### Duas formas de exibir no carro
 
@@ -50,10 +52,10 @@ As três personas são a mesma pessoa em momentos diferentes. Cada uma tem uma t
 
 ### P3. Dono do carro em casa
 
-- **Objetivo:** comparar viagens, tanques e custo por km.
+- **Objetivo:** comparar viagens, tanques e custo por km, e saber quando levar o carro para a revisão.
 - **Contexto:** celular, sem pressa.
 - **Frustração:** o painel da ix35 não guarda esse histórico.
-- **Sucesso:** descobre qual combustível compensa e percebe quando o consumo piora.
+- **Sucesso:** descobre qual combustível compensa, percebe quando o consumo piora e troca cada peça na hora certa.
 
 ## Requisitos funcionais
 
@@ -102,6 +104,18 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | RF-22 | Registrar conexões e falhas no celular para diagnóstico | O motorista compartilha o registro em Ajustes; nada é enviado sozinho e endereços de Bluetooth não são gravados |
 | RF-23 | Mostrar a temperatura do ar de admissão (PID 0F) | Valor atual, mínima, máxima e média da viagem, na central, no widget e no celular. Só informa, sem alerta. Mostra traço quando o carro não informar |
 
+### Manutenção e backup
+
+| Código | Requisito | Critério de aceite |
+| --- | --- | --- |
+| RF-24 | Registrar serviços: data, hodômetro, se foi revisão, peças com quantidade, preço e nota fiscal opcional, e mão de obra | Uma revisão repetida é lançada em até 1 min, copiando as peças da última. Qualquer serviço pode ser corrigido ou excluído depois ([detalhes](manutencao/spec.md)) |
+| RF-25 | Acompanhar o hodômetro, somando os km medidos ao último valor informado | Zerar os trips não muda o hodômetro. Cada serviço do dia o corrige |
+| RF-26 | Indicar a próxima revisão por km e por tempo | Vale o que vier primeiro. Mostra quanto falta e a data provável no ritmo dos últimos 60 dias |
+| RF-27 | Mostrar o desgaste das peças acompanhadas | Km rodados desde a troca, quanto falta para o limite e quanto durou cada troca anterior |
+| RF-28 | Avisar quando a revisão ou uma peça estiver perto do limite | Notificação no celular 1.000 km ou 30 dias antes e outra ao passar, uma vez cada. Nunca com o motor ligado nem na tela do carro |
+| RF-29 | Relatório de custos por mês, ano e km rodado, somando combustível e manutenção | O combustível é o gasto nas viagens, igual à tela Viagens. O R$ por km some quando ficaria errado |
+| RF-30 | Fazer backup automático no Google Drive e restaurar | Diário, semanal, mensal ou manual. Restaurar em outro celular devolve histórico, manutenção, notas e ajustes. Um arquivo inválido nunca toca nos dados ([detalhes](backup/spec.md)) |
+
 ## Regras de cálculo
 
 O app usa a primeira fonte disponível, nesta ordem, e corrige o resultado com a calibração do RF-16.
@@ -143,7 +157,7 @@ As metas são propostas iniciais e devem ser revistas após o teste no carro.
 | RNF-06 | Confiabilidade | Se o app fechar, perde no máximo 10 s de dados |
 | RNF-07 | Bateria do carro | Consultas ao carro param em até cerca de 1 min após o motor desligar. Voltam só com sinal de uso: tensão da bateria subindo ou Android Auto ligado |
 | RNF-08 | Bateria do celular | Até 5% por hora em uso, sem contar o Android Auto |
-| RNF-09 | Privacidade | Dados só no celular; sem conta, internet ou localização de GPS |
+| RNF-09 | Privacidade | Sem conta, permissão de internet ou localização de GPS. Os dados só saem do celular no backup que o motorista ligar, enviado pelo app do Google Drive |
 | RNF-10 | Testabilidade | Todo o cálculo roda sem carro, com um simulador de ELM327 |
 | RNF-11 | Manutenção | O módulo de cálculo não depende do Android; cobertura mínima de 90% |
 | RNF-12 | Idioma | Português do Brasil, com km/L, litros e reais |
@@ -163,6 +177,8 @@ ELM327 ou simulador -> obd -> calculo -> trips <-> dados
 ELM327 na ix35 · ou simulador\
 obd · conexão e sensores\
 calculo · consumo e mistura\
+manutencao · revisão, desgaste e custos\
+backup · formato do arquivo de backup\
 dados · banco local\
 trips · A, B, geral e custo\
 painel · desenha os gráficos\
@@ -170,7 +186,7 @@ carro-midia · cartão de mídia\
 carro-widget · widget oficial\
 app · telas do celular
 
-O módulo `servico`, fora do desenho, mantém a coleta ativa em segundo plano. O módulo `contratos` guarda os tipos e as interfaces que todos usam. No código, cada módulo do desenho é um pacote: \`nucleo\` reúne contratos, obd, calculo e trips, sem depender do Android; \`app\` reúne o resto.
+O módulo `servico`, fora do desenho, mantém a coleta ativa em segundo plano. O módulo `contratos` guarda os tipos e as interfaces que todos usam. No código, cada módulo do desenho é um pacote: \`nucleo\` reúne contratos, obd, calculo, trips, manutencao e backup, sem depender do Android; \`app\` reúne o resto.
 
 ### Arquivos do repositório
 
@@ -189,6 +205,7 @@ O módulo `servico`, fora do desenho, mantém a coleta ativa em segundo plano. O
 | 2. Núcleo | 4 em paralelo | `obd`, `calculo`, `trips` e `dados` | Viagem simulada produz os valores esperados |
 | 3. Telas | 4 em paralelo | `painel`, `carro-midia`, `carro-widget` e `app` | Telas funcionam com o simulador |
 | 4. Integração | 1 | `servico`, conexão automática e calibração | Uma semana de uso real sem perder viagens |
+| 5. Manutenção e backup | 1 | `manutencao`, `backup`, tabelas, telas e avisos | O dono do projeto registra um serviço e restaura um backup |
 
 ### Regras para os agentes
 

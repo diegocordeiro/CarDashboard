@@ -1,6 +1,7 @@
 package com.cardashboard.app.dados
 
 import android.content.Context
+import com.cardashboard.nucleo.backup.Frequencia
 import com.cardashboard.nucleo.contratos.Combustivel
 import com.cardashboard.nucleo.contratos.TipoTrip
 
@@ -51,6 +52,74 @@ class Config(ctx: Context) {
     var carroAtivo: Long
         get() = p.getLong("carroAtivo", 0)
         set(v) = p.edit().putLong("carroAtivo", v).apply()
+
+    // Backup (RF-30)
+
+    /** O arquivo escolhido pelo motorista, no Google Drive ou em outro lugar. */
+    var backupDestino: String?
+        get() = p.getString("local.backupDestino", null)
+        set(v) = p.edit().putString("local.backupDestino", v).apply()
+    var backupFrequencia: Frequencia
+        get() = Frequencia.entries[p.getInt("frequenciaBackup", 0).coerceIn(0, Frequencia.entries.lastIndex)]
+        set(v) = p.edit().putInt("frequenciaBackup", v.ordinal).apply()
+    var backupComNotas: Boolean
+        get() = p.getBoolean("notasNoBackup", true)
+        set(v) = p.edit().putBoolean("notasNoBackup", v).apply()
+    /** O último que deu certo. */
+    var backupMs: Long?
+        get() = p.getLong("local.backupMs", 0).takeIf { it > 0 }
+        set(v) = p.edit().putLong("local.backupMs", v ?: 0).apply()
+    var backupBytes: Long
+        get() = p.getLong("local.backupBytes", 0)
+        set(v) = p.edit().putLong("local.backupBytes", v).apply()
+    /** Impressão digital do conteúdo do último, para não enviar de novo o que não mudou. */
+    var backupConteudo: String?
+        get() = p.getString("local.backupConteudo", null)
+        set(v) = p.edit().putString("local.backupConteudo", v).apply()
+    var backupErro: String?
+        get() = p.getString("local.backupErro", null)
+        set(v) = p.edit().putString("local.backupErro", v).apply()
+    /** De quando contar um backup parado: o último que deu certo ou o dia em que foi ligado. */
+    var backupDesdeMs: Long
+        get() = p.getLong("local.backupDesdeMs", 0)
+        set(v) = p.edit().putLong("local.backupDesdeMs", v).apply()
+    var backupAvisado: Boolean
+        get() = p.getBoolean("local.backupAvisado", false)
+        set(v) = p.edit().putBoolean("local.backupAvisado", v).apply()
+
+    // O que está sendo preenchido em cada serviço, para sobreviver ao fechamento do app (RF-24).
+
+    fun rascunho(chave: String): String? = p.getString(RASCUNHO + chave, null)
+    fun guardarRascunho(chave: String, texto: String?) = p.edit().putString(RASCUNHO + chave, texto).apply()
+    val rascunhos: List<String> get() = p.all.filterKeys { it.startsWith(RASCUNHO) }.values.filterIsInstance<String>()
+
+    /** O Android achou um defeito no banco. Até o motorista decidir, nada vai por cima do último backup. */
+    var bancoEstragado: Boolean
+        get() = p.getBoolean("local.bancoEstragado", false)
+        set(v) { p.edit().putBoolean("local.bancoEstragado", v).commit() }
+
+    /** Enquanto o arquivo está sendo regravado, ele não vale. Se o app morrer no meio, isto continua registrado. */
+    fun marcarBackupIncompleto(motivo: String) { p.edit().remove("local.backupConteudo").remove("local.backupMs").remove("local.backupBytes").putString("local.backupErro", motivo).commit() }
+
+    /** Os ajustes que vão para o backup. O que começa com [LOCAL] é só deste celular. */
+    fun exportar(): Map<String, String> = p.all.filterKeys { !it.startsWith(LOCAL) }.mapNotNull { (k, v) ->
+        when (v) { is Int -> k to "i$v"; is Long -> k to "l$v"; is Boolean -> k to "b$v"; is String -> k to "s$v"; else -> null }
+    }.toMap().toSortedMap()
+
+    /**
+     * Troca tudo pelos ajustes de um backup, de uma vez só. O que era deste celular também sai: o rascunho é de outro histórico,
+     * e os próximos backups vão para [destino], feito em [feitoMs]. Um valor que esta versão não entende fica de fora.
+     */
+    fun trocar(m: Map<String, String>, destino: String?, feitoMs: Long, bytes: Long) {
+        val e = p.edit().clear()
+        for ((k, v) in m) if (!k.startsWith(LOCAL) && v.isNotEmpty()) v.drop(1).let { x ->
+            when (v[0]) { 'i' -> x.toIntOrNull()?.let { e.putInt(k, it) }; 'l' -> x.toLongOrNull()?.let { e.putLong(k, it) }; 'b' -> e.putBoolean(k, x == "true"); 's' -> e.putString(k, x) }
+        }
+        if (destino != null) e.putString("local.backupDestino", destino).putLong("local.backupMs", feitoMs).putLong("local.backupBytes", bytes).putLong("local.backupDesdeMs", System.currentTimeMillis())
+        e.commit()
+    }
+
+    private companion object { const val LOCAL = "local."; const val RASCUNHO = "local.rascunho." }
 
     fun etanolPct(c: Combustivel): Double = when (c) {
         Combustivel.GASOLINA -> etanolComum.toDouble()

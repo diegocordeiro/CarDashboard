@@ -3,7 +3,9 @@ package com.cardashboard.app.dados
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import com.cardashboard.nucleo.contratos.Abastecimento
 import com.cardashboard.nucleo.contratos.Carro
@@ -12,16 +14,20 @@ import com.cardashboard.nucleo.contratos.Trip
 import com.cardashboard.nucleo.trips.Amostra
 import com.cardashboard.nucleo.trips.EstadoCarro
 import com.cardashboard.nucleo.trips.ViagemSalva
+import java.io.File
 
 data class AbastecimentoSalvo(val id: Long, val dados: Abastecimento, /** Só o último guarda o estado anterior. */ val antes: EstadoCarro?)
 
-class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VERSAO) {
+class Banco(ctx: Context, aoEstragar: (String) -> Unit = {}) : SQLiteOpenHelper(ctx, NOME, null, Esquema.VERSAO, Defeito(aoEstragar)) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) = Esquema.CRIAR.forEach(db::execSQL)
     override fun onUpgrade(db: SQLiteDatabase, antiga: Int, nova: Int) = Esquema.atualizar(antiga).forEach(db::execSQL)
 
-    private fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
+    /** Contas da manutenção de cada carro. */
+    val manutencao = BancoManutencao(this)
+
+    internal fun <T> consultar(sql: String, vararg args: Any, f: (Cursor) -> T): List<T> =
         readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
 
     /** Grava tudo ou nada, para uma queda no meio não deixar os dados pela metade. */
@@ -30,23 +36,78 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
         try { f().also { setTransactionSuccessful() } } finally { endTransaction() }
     }
 
+    /** Nada foi gravado ainda, em nenhum carro. */
+    fun vazio(): Boolean = consultar("SELECT EXISTS(SELECT 1 FROM viagem) + EXISTS(SELECT 1 FROM abastecimento) + EXISTS(SELECT 1 FROM servico) + EXISTS(SELECT 1 FROM plano)") { it.getInt(0) == 0 }.first()
+
+    /** Falso se alguma parte não puder ser lida. Lê tudo: só vale a pena depois de um defeito. */
+    fun integro(): Boolean = try { consultar("PRAGMA integrity_check") { it.getString(0) }.firstOrNull() == "ok" } catch (_: SQLiteException) { false }
+
+    /** Copia de um banco com defeito tudo que ainda der para ler. Só o trecho estragado fica de fora. Este banco precisa estar vazio. */
+    fun recuperar(velho: File) {
+        val db = writableDatabase
+        db.execSQL("ATTACH DATABASE ? AS velho", arrayOf(velho.path))
+        try {
+            val tabelas = consultar("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite%' AND name NOT LIKE 'android%'") { it.getString(0) }
+            for (t in tabelas - "amostra") recuperar(db, t)
+            criarCarrosPerdidos()
+            recuperar(db, "amostra") // a maior por último: se o app cair no meio, só faltam pontos dos gráficos
+        } finally {
+            db.execSQL("DETACH DATABASE velho")
+            close() // juntar dois bancos muda o modo de gravação; ao abrir de novo, volta ao normal
+        }
+    }
+
+    /** Sem a linha do carro, o que é dele iria parar no próximo carro cadastrado. */
+    private fun criarCarrosPerdidos() {
+        val donos = listOf("viagem", "abastecimento", "servico", "plano", "hodometro").flatMap { t -> consultar("SELECT DISTINCT carro FROM $t WHERE carro NOT IN (SELECT id FROM carro)") { it.getLong(0) } }
+        for (id in donos.toSortedSet()) writableDatabase.insertOrThrow("carro", null, valores(Carro(nome = "Carro $id")).apply { put("id", id) })
+    }
+
+    private fun recuperar(db: SQLiteDatabase, tabela: String) {
+        fun colunas(banco: String) = consultar("SELECT name FROM pragma_table_info(?, ?)", tabela, banco) { it.getString(0) }
+        val velhas = try { colunas("velho") } catch (_: SQLiteException) { emptyList() }
+        val c = colunas("main").filter { it in velhas }.joinToString() // um banco antigo tem menos colunas
+        if (c.isEmpty()) return
+        val ultima = try { consultar("SELECT max(rowid) FROM velho.$tabela") { it.getLong(0) }.first() } catch (_: SQLiteException) { 1L shl 32 }
+        var falhas = 0
+        // Sem transação em volta: depois de um defeito, o SQLite recusaria o resto dela. Cada faixa entra inteira ou não entra.
+        fun copiar(de: Long, ate: Long) {
+            if (falhas > 2_000) return // uma tabela perdida não pode prender a abertura do app
+            try { db.execSQL("INSERT OR IGNORE INTO main.$tabela($c) SELECT $c FROM velho.$tabela WHERE rowid BETWEEN ? AND ?", arrayOf<Any>(de, ate)) }
+            catch (_: SQLiteException) { falhas++; if (de < ate) { val meio = de + (ate - de) / 2; copiar(de, meio); copiar(meio + 1, ate) } }
+        }
+        copiar(1, ultima)
+    }
+
+    /** Km medidos desde [ms], inclusive em uma viagem que o motorista zerou. */
+    fun kmDesde(carro: Long, ms: Long): Double = consultar("SELECT TOTAL(km) FROM amostra WHERE carro=? AND t>=?", carro, ms) { it.getDouble(0) }.first()
+
+    /** Cópia íntegra em um arquivo só, mesmo com o app gravando (RF-30). */
+    fun copiarPara(f: File) {
+        f.delete()
+        writableDatabase.execSQL("VACUUM INTO ?", arrayOf(f.path))
+    }
+
     // Carros
 
     fun carros(): List<Carro> = consultar("SELECT id,nome,tanque,cilindrada,calibracao,fator,bluetooth FROM carro ORDER BY id") {
         Carro(it.getLong(0), it.getString(1), if (it.isNull(2)) null else it.getDouble(2), it.getDouble(3), it.getDouble(4), it.getDouble(5), it.getString(6))
     }
 
+    private fun valores(c: Carro) = ContentValues().apply {
+        put("nome", c.nome); put("tanque", c.tanqueL); put("cilindrada", c.cilindradaL)
+        put("calibracao", c.calibracao); put("fator", c.fatorDistancia); put("bluetooth", c.bluetoothCentral)
+    }
+
     fun salvarCarro(c: Carro): Long {
-        val v = ContentValues().apply {
-            put("nome", c.nome); put("tanque", c.tanqueL); put("cilindrada", c.cilindradaL)
-            put("calibracao", c.calibracao); put("fator", c.fatorDistancia); put("bluetooth", c.bluetoothCentral)
-        }
+        val v = valores(c)
         if (c.id == 0L) return writableDatabase.insertOrThrow("carro", null, v)
         writableDatabase.update("carro", v, "id=?", arrayOf(c.id.toString()))
         return c.id
     }
 
     fun excluirCarro(id: Long) = deUmaVez {
+        manutencao.excluirCarro(id)
         for (t in listOf("abastecimento", "viagem", "amostra")) writableDatabase.delete(t, "carro=?", arrayOf(id.toString()))
         writableDatabase.delete("carro", "id=?", arrayOf(id.toString()))
     }
@@ -185,5 +246,28 @@ class Banco(ctx: Context) : SQLiteOpenHelper(ctx, "consumo.db", null, Esquema.VE
             )
         }
 
-    private companion object { const val COMECO = "(CASE WHEN inicio > 0 THEN inicio ELSE fim END)" }
+    companion object {
+        private const val COMECO = "(CASE WHEN inicio > 0 THEN inicio ELSE fim END)"
+        private const val NOME = "consumo.db"
+
+        fun arquivo(ctx: Context): File = ctx.getDatabasePath(NOME)
+
+        /** Guarda ao lado um banco com defeito, para o app começar outro, e devolve onde ele ficou. */
+        fun separar(banco: File): File {
+            val outro = "${banco.path}.estragado-${System.currentTimeMillis()}"
+            for (s in listOf("", "-wal", "-shm")) File(banco.path + s).renameTo(File(outro + s))
+            return File(outro)
+        }
+    }
+}
+
+/**
+ * O padrão do Android apaga o banco quando acha um defeito, e o backup seguinte gravaria o vazio por cima do bom.
+ * Aqui nada é apagado: um banco que nem abre fica guardado ao lado, e o outro é conferido e recuperado ao abrir o app de novo.
+ */
+private class Defeito(private val avisar: (String) -> Unit) : DatabaseErrorHandler {
+    override fun onCorruption(db: SQLiteDatabase) {
+        avisar(if (db.isOpen) "Defeito em parte do banco" else "O banco não abre")
+        if (!db.isOpen) Banco.separar(File(db.path))
+    }
 }

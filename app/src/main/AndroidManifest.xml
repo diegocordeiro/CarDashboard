@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Só para a rotina de avisos e backup continuar depois de reiniciar o celular. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <!-- Permite perguntar ao Android Auto se o carro está conectado. -->
@@ -41,6 +43,18 @@
             android:name=".servico.ColetaService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".servico.Rotina"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Fechado: outro app só abre a foto ou a nota que o motorista mandar abrir nele. -->
+        <provider
+            android:name=".dados.ArquivosProvider"
+            android:authorities="${applicationId}.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- Exportado porque o Android Auto se conecta a ele; onGetRoot recusa outros apps. -->
         <service

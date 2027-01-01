@@ -22,6 +22,9 @@
 | Retomada depois de uma pausa (RF-07) | `nucleo/obd/CicloColeta.kt` | Testado no simulador; confirmar no carro |
 | RF-23 Temperatura do ar | `nucleo/trips`, `app/painel` | Regra testada; o sensor respondeu na ix35 |
 | RF-22 Registro de diagnóstico | `app/servico/Diario.kt` | A confirmar no celular |
+| RF-24 a RF-27, RF-29 Serviços, hodômetro, revisão, desgaste e custos | `nucleo/manutencao`, `app/dados`, `app/telas` | Regras testadas; telas conferidas em um celular virtual ([spec](manutencao/spec.md)) |
+| RF-28 Avisos de manutenção | `nucleo/manutencao`, `app/servico` | Regras testadas; falta receber um no fim de uma viagem real |
+| RF-30 Backup e restauração | `nucleo/backup`, `app/servico` | Formato testado; ida e volta conferida em um celular virtual, sem o Google Drive ([spec](backup/spec.md)) |
 
 ## Limites conhecidos
 
@@ -31,4 +34,6 @@
 - A última viagem só é gravada no histórico quando a próxima começa. A tela Viagens já a mostra antes disso.
 - Viagens gravadas antes das barras continuam com o gráfico em linha.
 - A temperatura é a do ar que entra no motor. Com o carro parado ou no trânsito, fica acima da temperatura da rua.
-- Os dados ficam só no celular, sem backup.
+- O hodômetro soma só o que o leitor mede. Viagens sem ele precisam ser corrigidas à mão.
+- O combustível dos custos é o gasto nas viagens, não o pago na bomba.
+- O arquivo de backup não tem senha, e dois celulares no mesmo arquivo apagam o backup um do outro.

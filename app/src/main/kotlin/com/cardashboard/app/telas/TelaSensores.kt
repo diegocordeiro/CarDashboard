@@ -39,7 +39,7 @@ class TelaSensores(t: MainActivity) : Tela(t) {
         lista.cheio(cartao(6) {
             cheio(texto("Fórmula recomendada", 15f, Tema.suave)); cheio(texto(r.formula.nome, 24f, forte = true))
             cheio(texto("${Formato.n(r.leiturasPorSegundo)} leituras por segundo", 16f, Tema.suave))
-            cheio(texto(etanol(r), 16f, Tema.suave))
+            cheio(texto(etanol(r), 16f, Tema.suave)); cheio(texto(distancia(r), 16f, Tema.suave))
         })
         r.sensores.forEach { s ->
             lista.cheio(linha(12) {
@@ -48,7 +48,7 @@ class TelaSensores(t: MainActivity) : Tela(t) {
                     addView(texto(s.pid.nome, 17f, forte = true))
                     addView(texto(s.situacao.nome, 15f, when (s.situacao) { Situacao.UTILIZAVEL -> Tema.verde; Situacao.AUSENTE -> Tema.suave; else -> Tema.laranja }))
                 })
-                addView(texto(s.ultimo?.let { "${Formato.n(it, if (s.pid == Pid.RPM || s.pid.unidade.isEmpty()) 0 else 1)} ${s.pid.unidade}" } ?: "", 19f, forte = true))
+                addView(texto(s.ultimo?.let { "${Formato.n(it, if (s.pid == Pid.RPM || s.pid.unidade.isEmpty() || s.pid.unidade == "km") 0 else 1)} ${s.pid.unidade}" } ?: "", 19f, forte = true))
             })
         }
         lista.addView(botao("Compartilhar relatório") { compartilhar(r) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
@@ -57,6 +57,14 @@ class TelaSensores(t: MainActivity) : Tela(t) {
     private fun etanol(r: Relatorio) =
         if (r.etanolPct == null) "O carro não informa a mistura. O app usa os abastecimentos."
         else "Etanol lido: ${Formato.n(r.etanolPct, 0)}% (consulta ${r.etanolConsulta}). A confirmar no próximo abastecimento."
+
+    /** Se o carro informar o hodômetro, o app pode deixar de depender do motorista para corrigi-lo (RF-25). */
+    private fun distancia(r: Relatorio): String {
+        fun lido(p: Pid) = r.sensores.firstOrNull { it.pid == p && it.situacao == Situacao.UTILIZAVEL }?.ultimo
+        return if (lido(Pid.HODOMETRO) != null) "Hodômetro lido: ${Formato.n(lido(Pid.HODOMETRO), 0)} km. Confira com o painel."
+        else if (lido(Pid.DISTANCIA) != null) "O carro não informa o hodômetro, só a distância desde que as falhas foram apagadas."
+        else "O carro não informa a distância. O app soma os km de cada viagem."
+    }
 
     private fun compartilhar(r: Relatorio) {
         val cab = buildString {
