@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_nome">CarDashboard</string>
-    <string name="widget_descricao">Consumo, tanque, total e temperatura do ar</string>
+    <string name="widget_descricao">Consumo, tanque, total e temperatura externa</string>
     <string name="vista_viagem">Viagem</string>
     <string name="vista_tanque">Tanque</string>
     <string name="vista_total">Total</string>
-    <string name="vista_ar">Temperatura do ar</string>
+    <string name="vista_ar">Temperatura externa</string>
     <color name="fundo">#0A0E12</color>
     <style name="Tema" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/fundo</item>

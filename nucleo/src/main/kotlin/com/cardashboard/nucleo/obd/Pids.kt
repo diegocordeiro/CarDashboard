@@ -8,11 +8,10 @@ enum class Pid(val codigo: Int, val nome: String, val unidade: String, val bytes
     MAP(0x0B, "Pressão do coletor", "kPa", 1, 5.0, 255.0, { it[0].toDouble() }),
     RPM(0x0C, "Rotação", "rpm", 2, 0.0, 9000.0, { (it[0] * 256 + it[1]) / 4.0 }),
     VELOCIDADE(0x0D, "Velocidade", "km/h", 1, 0.0, 255.0, { it[0].toDouble() }),
-    AR(0x0F, "Temperatura do ar", "°C", 1, -40.0, 215.0, { it[0] - 40.0 }),
+    AR(0x0F, "Ar de admissão", "°C", 1, -40.0, 215.0, { it[0] - 40.0 }),
     MAF(0x10, "Fluxo de ar", "g/s", 2, 0.0, 655.35, { (it[0] * 256 + it[1]) / 100.0 }),
     BORBOLETA(0x11, "Borboleta", "%", 1, 0.0, 100.0, { it[0] * 100.0 / 255 }),
     NIVEL(0x2F, "Nível do tanque", "%", 1, 0.0, 100.0, { it[0] * 100.0 / 255 }),
-    /** Só no teste de sensores, para saber se o carro informa. */
     AMBIENTE(0x46, "Temperatura externa", "°C", 1, -40.0, 215.0, { it[0] - 40.0 }),
     LAMBDA(0x44, "Relação ar-combustível", "λ", 2, 0.3, 2.0, { (it[0] * 256 + it[1]) * 2.0 / 65536 }),
     TIPO_COMBUSTIVEL(0x51, "Tipo de combustível", "", 1, 0.0, 255.0, { it[0].toDouble() }),
