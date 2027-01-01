@@ -12,10 +12,11 @@ class VistasTest {
     private fun conteudo(ar: ArExterno) = Conteudo(Painel(EstadoMotor.ANDANDO, kmL = 10.0, ar = ar), 58.0, "Sem dados do carro")
 
     @Test fun `RF23 cartao blocos e widget mostram a temperatura externa`() {
-        val c = conteudo(ArExterno(30.4, 27.0, 33.0, 29.6))
+        val c = conteudo(ArExterno(30.4, 27.0, 33.0, 28.6))
+        assertEquals("Externa", Vista.AR.nome)
         assertEquals("30 °C lá fora", c.titulo(Vista.AR))
         assertEquals("máx. 33 °C na viagem", c.texto(Vista.AR))
-        assertEquals(listOf("agora 30", "mínima 27", "máxima 33", "média 30"), c.blocos(Vista.AR).map { "${it.rotulo} ${it.numero}" })
+        assertEquals(listOf("agora 30", "mínima 27", "máxima 33", "média 29"), c.blocos(Vista.AR).map { "${it.rotulo} ${it.numero}" })
         assertEquals("fora do carro", c.blocos(Vista.AR)[0].legenda)
         assertEquals("30° temperatura externa", c.resumo(Vista.AR).run { "$numero $unidade" })
         assertEquals(listOf("27° mínima", "33° máxima"), c.resumo(Vista.AR).valores.map { "${it.first} ${it.second}" })

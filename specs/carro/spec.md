@@ -45,7 +45,9 @@ O Android Auto escurece a imagem, corta as laterais e escreve na metade de baixo
 
 - Vem do PID 46, que nem todo carro informa. A ix35 informa. Sem ele, a vista mostra traço.
 - O ar de admissão (PID 0F) continua sendo lido, só para calcular o consumo. Ele esquenta com o motor e nunca aparece como temperatura externa.
-- É lida na primeira volta da coleta e depois a cada 15, cerca de 10 s na ix35. Nessa volta, ocupa a vez de um sensor lento, que é lido na seguinte. Se a resposta falhar, o app pergunta mais uma vez na hora.
+- É lida na primeira volta da coleta e depois a cada 6, cerca de 4 s na ix35. Nessa volta, ocupa a vez de um sensor lento, que é lido na seguinte. Se a resposta falhar, o app pergunta mais uma vez na hora.
+- Uma falha de outro sensor não a apaga. Sem o leitor, a vista mostra traço.
+- Uma resposta de −40 °C ou acima de 80 °C é de sensor desligado: vira traço e não entra na faixa.
 - Mínima, máxima e média são da viagem atual e só contam com o motor ligado. A média é no tempo. Abastecer, corrigir ou zerar não mexe nelas.
 - A faixa gravada até 1º/1/2027 era do ar de admissão. Ela é descartada, não misturada.
 - A escala do medidor vai de 0 a 50 °C. Não há faixa de alerta.

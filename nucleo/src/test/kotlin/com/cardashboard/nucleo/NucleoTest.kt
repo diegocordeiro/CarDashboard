@@ -96,7 +96,7 @@ class ObdTest {
         val voltas = List(46) { val antes = canal.pedidos.size; coletor.ler() to canal.pedidos.drop(antes) }
         // Vale desde a primeira volta, e não se confunde com o ar de admissão.
         voltas.forEach { (l, _) -> assertEquals(30.0, l.externaC!!, 0.0); assertEquals(43.0, l.arC!!, 0.0) }
-        assertEquals(listOf(0, 15, 30, 45), voltas.indices.filter { "0146" in voltas[it].second })
+        assertEquals(voltas.indices.filter { it % 6 == 0 }, voltas.indices.filter { "0146" in voltas[it].second })
         // Toda volta faz as mesmas 5 consultas, e nenhum sensor lento perde a vez.
         voltas.drop(1).forEach { assertEquals(5, it.second.size) }
         voltas.drop(1).map { it.second.last() }.filter { it != "0146" }
@@ -110,10 +110,19 @@ class ObdTest {
         // Se o carro parar de informar, ela some em vez de ficar um valor velho. E não insiste a cada volta.
         val mudo = CanalIx35 { if (it == 1) "414646" else "NO DATA" }
         val outro = Coletor(ClienteElm(mudo), ix35, { 0L })
-        repeat(15) { assertEquals(30.0, outro.ler().externaC!!, 0.0) }
-        repeat(15) { assertNull(outro.ler().externaC) }
+        repeat(6) { assertEquals(30.0, outro.ler().externaC!!, 0.0) }
+        repeat(6) { assertNull(outro.ler().externaC) }
         assertEquals(3, mudo.pedidos.count { it == "0146" })
     }
+
+    @Test fun `RF23 sensor externo desligado vira traco`() {
+        // Sem o sensor, a central do motor costuma responder o começo ou o fim da escala: -40 ou 215 °C.
+        for (r in listOf("414600", "4146FF")) assertNull(r, Coletor(ClienteElm(CanalIx35 { r }), ix35, { 0L }).ler().externaC)
+        for ((r, c) in listOf("41461E" to -10.0, "41465A" to 50.0)) assertEquals(c, Pid.AMBIENTE.valor(r)!!, 0.0)
+    }
+
+    @Test fun `RF23 as duas temperaturas tem nomes que nao se confundem`() =
+        assertEquals(listOf("Ar de admissão", "Temperatura externa"), listOf(Pid.AR, Pid.AMBIENTE).map { it.nome })
 
     @Test fun `RF23 carro que nao declara a temperatura externa nao recebe a consulta`() {
         val canal = CanalIx35(); val coletor = Coletor(ClienteElm(canal), ix35 - 0x46, { 0L })
@@ -427,6 +436,16 @@ class MotorTest {
         assertNull(ar(m).agoraC); assertEquals(58.0, ar(m).maxC!!, 0.0)
         m.processar(l(40 * min).copy(externaC = 29.0)) // outra viagem
         assertEquals(29.0, ar(m).maxC!!, 0.0); assertEquals(29.0, ar(m).minC!!, 0.0)
+    }
+
+    @Test fun `RF23 a temperatura nao some quando outro sensor falha`() {
+        val m = MotorConsumo(carro)
+        m.processar(l(0).copy(externaC = 30.0))
+        m.processar(l(1000).copy(rpm = null, externaC = 30.0)) // uma resposta do motor se perdeu
+        assertEquals(EstadoMotor.SEM_DADOS, m.painel.estado); assertEquals(30.0, ar(m).agoraC!!, 0.0)
+        // Sem o leitor ela some, e mexer nos trips não a traz de volta.
+        m.atualizarPainel(semDados = true); assertNull(ar(m).agoraC)
+        m.zerar(TipoTrip.A, 2000); assertNull(ar(m).agoraC)
     }
 
     @Test fun `RF23 abastecer corrigir e zerar nao mexem na temperatura`() {

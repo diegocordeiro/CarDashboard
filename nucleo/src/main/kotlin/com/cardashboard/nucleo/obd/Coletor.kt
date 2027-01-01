@@ -32,5 +32,5 @@ class Coletor(private val cliente: ClienteElm, declarados: Set<Int>, private val
         )
     }
 
-    private companion object { /** De quantas em quantas voltas a temperatura externa é lida: cerca de 10 s. */ const val VOLTAS_EXTERNA = 15 }
+    private companion object { /** De quantas em quantas voltas a temperatura externa é lida: cerca de 4 s. */ const val VOLTAS_EXTERNA = 6 }
 }

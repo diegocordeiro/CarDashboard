@@ -253,6 +253,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     }
 
     fun atualizarPainel(semDados: Boolean = false) {
+        if (semDados) arAgoraC = null
         painel = if (semDados) montar(EstadoMotor.SEM_DADOS, null, null)
         else montar(painel.estado, painel.kmL, painel.litrosHora, painel.formula)
     }
@@ -285,7 +286,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             etanolPct = etanolFracao * 100, origemMistura = if (usaCarro) OrigemMistura.CARRO else OrigemMistura.ESTIMATIVA,
             etanolLidoPct = lido, misturaDivergente = lido != null && abs(lido - estimado) > 10,
             autonomiaKm = estado.tanque.litros?.let { l -> media?.times(l) }, litrosTanque = estado.tanque.litros,
-            ar = ArExterno(arAgoraC.takeIf { e != EstadoMotor.SEM_DADOS }, estado.ar?.minC, estado.ar?.maxC, estado.ar?.mediaC),
+            ar = ArExterno(arAgoraC, estado.ar?.minC, estado.ar?.maxC, estado.ar?.mediaC),
         )
     }
 

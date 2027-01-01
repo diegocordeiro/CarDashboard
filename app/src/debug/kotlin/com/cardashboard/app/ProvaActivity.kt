@@ -32,7 +32,7 @@ open class ProvaActivity : Activity() {
     private fun log(s: String) { Log.i("PROVA", s) }
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); "manutencao" -> manutencao(); "passou" -> { Central.informarHodometro(1, 70_070.0); setContentView(TextView(this)) }; "emdia" -> emDia(); "dirigindo" -> { val f = object : Runnable { override fun run() { Central.mudarConexao(Conexao.CONECTADO); alimentar(); Handler(Looper.getMainLooper()).postDelayed(this, 5000) } }; f.run(); setContentView(TextView(this)) }; "fim" -> { com.cardashboard.app.servico.Rotina.fimDaViagem(this); setContentView(TextView(this)) }; else -> cartao() }
+        when (intent.getStringExtra("o")) { "imagens" -> imagens(); "widget" -> widget(); "banco" -> banco(); "manutencao" -> manutencao(); "passou" -> { Central.informarHodometro(1, 70_070.0); setContentView(TextView(this)) }; "emdia" -> emDia(); "ignicao" -> { val f = object : Runnable { override fun run() { Central.mudarConexao(Conexao.CONECTADO); Central.processar(Leitura(System.currentTimeMillis(), 0.0, 0.0, mafGs = 0.0, arC = 45.0, externaC = 30.0), false); Handler(Looper.getMainLooper()).postDelayed(this, 2000) } }; f.run(); setContentView(TextView(this)) }; "dirigindo" -> { val f = object : Runnable { override fun run() { Central.mudarConexao(Conexao.CONECTADO); alimentar(); Handler(Looper.getMainLooper()).postDelayed(this, 5000) } }; f.run(); setContentView(TextView(this)) }; "fim" -> { com.cardashboard.app.servico.Rotina.fimDaViagem(this); setContentView(TextView(this)) }; else -> cartao() }
     }
     private fun linha(l: LinearLayout, a: Int, vararg b: Pair<Bitmap, String>) {
         val x = LinearLayout(this).apply { setPadding(8, 4, 8, 4) }
@@ -79,7 +79,7 @@ open class ProvaActivity : Activity() {
         Central.iniciar(this); java.io.File(filesDir, "prova.txt").writeText("hodometro ${Central.hodometroKm} hoje ${java.time.LocalDate.now()} itens ${Oficina(Central.carro).itens.map { it.nome to it.prazo.etapa }}"); setContentView(TextView(this).apply { text = "ok" })
     }
     private fun emDia() { Central.informarHodometro(1, 68_960.0); val o = Oficina(Central.carro); Central.salvarServico(o.carro, Servico(0, o.hoje, 68_960.0, true, 220.0, listOf(oleo(54.9, "a6.jpg")))); setContentView(TextView(this)) }
-    private fun alimentar() { val t = System.currentTimeMillis(); for (i in 0..8) Central.processar(Leitura(t - 8000 + i * 1000L, 70.0, 2000.0, mafGs = 12.0, lambda = 1.0, arC = 45.0, externaC = 29.0 + i / 4.0, cargaPct = 40.0, estadoInjecao = 2), false) }
+    private fun alimentar() { val t = System.currentTimeMillis(); for (i in 0..8) Central.processar(Leitura(t - 8000 + i * 1000L, 70.0, 2000.0, mafGs = 12.0, lambda = 1.0, arC = 45.0, externaC = if (i == 0) 27.0 else if (i == 1) 33.0 else 30.0, cargaPct = 40.0, estadoInjecao = 2), false) }
     private fun banco() {
         val b = com.cardashboard.app.dados.Banco(applicationContext); val h = 3600000L; val t0 = 1000 * h; val out = StringBuilder()
         fun diz(x: String) { log(x); out.append(x).append('\n') }

@@ -16,7 +16,7 @@ Marcha lenta: cerca de 900 rpm, 31 kPa e 40 °C. A fórmula MAP dá 1,6 L/h com 
 - **Temperatura externa (0146): utilizável.** Deu 30 °C nas 36 leituras, com o ar de admissão (010F) em 43 e 44 °C. Falta ver se o valor muda com o tempo lá fora.
 - Distância desde que as falhas foram apagadas (0131): utilizável, mas dois módulos respondem, com 46.787 e 45.536 km, em ordem que varia. Para conferir o hodômetro (RF-25), o app teria de seguir sempre o mesmo módulo. Por enquanto, só o teste lê.
 - Hodômetro (01A6): ausente.
-- O relatório trouxe a fórmula "Nenhuma". Os sensores 0103 e 010B deixaram de responder 2 vezes em 36, nos primeiros 10 s, e ficaram com 94%, abaixo do mínimo de 95%. O cálculo do consumo não usa essa classificação: escolhe a fórmula a cada leitura.
+- O relatório trouxe a fórmula "Nenhuma", porque o 010B deixou de responder 2 vezes em 36, nos primeiros 10 s, e ficou com 94%, abaixo do mínimo de 95%. O 0103 falhou igual. O cálculo do consumo não usa essa classificação: escolhe a fórmula a cada leitura.
 
 ## Cartão, 27/12/2026
 

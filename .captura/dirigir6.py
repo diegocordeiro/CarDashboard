@@ -15,6 +15,10 @@ def atualizada():
     del e['externa']; e['ar']={'min':43.0,'max':58.0,'soma':51000.0,'segundos':1000.0}; x.execute('UPDATE carro SET estado=? WHERE id=1',(json.dumps(e),)); x.commit(); x.execute('PRAGMA wal_checkpoint(TRUNCATE)'); x.close(); km=e['a']['km']
     banco('a.db'); abrir(); diz('antes de andar: '+' | '.join(textos())); prova('dirigindo'); time.sleep(3); abrir(); descer(1); grande('2a-agora',620); diz('andando: '+' | '.join(textos()))
     y=puxar('b.db'); f=json.loads(y.execute('SELECT estado FROM carro WHERE id=1').fetchone()[0]); diz('depois: '+json.dumps({k:f.get(k) for k in('externa','ar')})+f" viagem {km:.3f} -> {f['a']['km']:.3f} km")
+def ignicao():
+    """Ignição ligada e motor desligado: mostra a temperatura, ainda sem mínima e máxima."""
+    limpar(); prova('ignicao'); time.sleep(2); abrir(); descer(2); foto('2h-ignicao',360); diz('ignicao: '+' | '.join(textos()))
+    sh('settings put system font_scale 1.3'); time.sleep(4); descer(3); foto('2i-ignicao-letra',360); sh('settings put system font_scale 1.0'); time.sleep(2)
 def simular():
     limpar(); abrir(); aba('Ajustes'); ir('Simular um carro'); time.sleep(25); aba('Agora'); diz('simulado: '+' | '.join(textos())); grande('2b-simulado',620)
 def sensores():
@@ -25,6 +29,6 @@ def letra():
     sh('am','force-stop',P); sh('settings put system font_scale 1.3'); time.sleep(3); abrir(); aba('Agora'); descer(3); foto('2e-letra',360); diz(' | '.join(textos())); sh('settings put system font_scale 1.0'); time.sleep(2)
 def fold(): sh('am','force-stop',P); tela(1968,2184,368); abrir(); aba('Agora'); foto('2f-aberto',420); tela(1080,2520,420)
 def estreito(): sh('am','force-stop',P); tela(1080,2520,500); abrir(); aba('Agora'); descer(3); foto('2g-zoom',330); diz(' | '.join(textos())); tela(1080,2520,420)
-for f in {'1':(imagens,cartao,widget),'2':(atualizada,simular,sensores,letra,fold,estreito)}[PARTE]: seguro(f)
+for f in {'1':(imagens,cartao,widget),'2':(atualizada,ignicao,simular,sensores,letra,fold,estreito)}[PARTE]: seguro(f)
 relato.append('FATAL: '+'\n'.join(adb('logcat','-d','-b','crash').splitlines()[:25]))
 open('.captura/fotos/relato.txt','w').write('\n'.join(relato))
