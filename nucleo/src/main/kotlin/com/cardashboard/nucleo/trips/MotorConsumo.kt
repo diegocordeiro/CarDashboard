@@ -105,7 +105,8 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             estado = estado.copy(ultimoMotorMs = l.tMs)
             medirAr(l)
         }
-        arAgoraC = l.externaC
+        // Uma falha isolada não apaga a temperatura; o carro todo calado, sim.
+        arAgoraC = l.externaC.takeIf { l.rpm != null || l.velocidadeKmH != null }
         acumular(l, vz.litrosHora, vz.formula == Formula.VAZAO || usaCarro || estado.etanolManual)
         conferirEtanol()
 

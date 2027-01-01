@@ -443,9 +443,12 @@ class MotorTest {
         m.processar(l(0).copy(externaC = 30.0))
         m.processar(l(1000).copy(rpm = null, externaC = 30.0)) // uma resposta do motor se perdeu
         assertEquals(EstadoMotor.SEM_DADOS, m.painel.estado); assertEquals(30.0, ar(m).agoraC!!, 0.0)
-        // Sem o leitor ela some, e mexer nos trips não a traz de volta.
+        // Com o carro todo calado ela some na hora, mesmo que a última leitura dela ainda esteja guardada.
+        m.processar(Leitura(2000, externaC = 30.0)); assertNull(ar(m).agoraC)
+        // Sem o leitor também, e mexer nos trips não a traz de volta.
+        m.processar(l(3000).copy(externaC = 30.0)); assertEquals(30.0, ar(m).agoraC!!, 0.0)
         m.atualizarPainel(semDados = true); assertNull(ar(m).agoraC)
-        m.zerar(TipoTrip.A, 2000); assertNull(ar(m).agoraC)
+        m.zerar(TipoTrip.A, 4000); assertNull(ar(m).agoraC)
     }
 
     @Test fun `RF23 abastecer corrigir e zerar nao mexem na temperatura`() {
