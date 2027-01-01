@@ -138,7 +138,7 @@ class CartaoService : MediaBrowserService() {
                 .setState(if (ativo) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f, SystemClock.elapsedRealtime())
                 .addCustomAction(PlaybackState.CustomAction.Builder(TROCAR, if (v == Vista.AR) "Voltar para ${trip.nome}" else "${trip.nome}. Trocar", trip.icone).build())
-                .addCustomAction(PlaybackState.CustomAction.Builder(AR, "Temperatura do ar", if (v == Vista.AR) R.drawable.ic_ar_ativo else R.drawable.ic_ar).build())
+                .addCustomAction(PlaybackState.CustomAction.Builder(AR, "Temperatura externa", if (v == Vista.AR) R.drawable.ic_ar_ativo else R.drawable.ic_ar).build())
                 .build()
         )
         if (ligado) { // mesmo pausado, para nunca mostrar um número velho

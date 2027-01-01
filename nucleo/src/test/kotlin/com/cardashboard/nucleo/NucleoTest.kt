@@ -75,9 +75,55 @@ class ObdTest {
         for (c in listOf(Pid.DISTANCIA, Pid.HODOMETRO)) assertTrue(PoliticaComandos.permitido(c.comando, false))
     }
 
+    /** O que a ix35 declarou no teste de 1º/1/2027 (specs/prova/resultado.md). */
+    private val ix35 = setOf(0x03, 0x04, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0F, 0x11, 0x31, 0x44, 0x46)
+
+    /** Responde como a ix35 parada naquele teste. [externa] recebe o número da consulta à temperatura externa. */
+    private class CanalIx35(val externa: (Int) -> String = { "414646" }) : Canal {
+        val pedidos = mutableListOf<String>()
+        override fun perguntar(comando: String): String {
+            pedidos += comando
+            return when (comando) {
+                "010D" -> "410D00"; "010C" -> "410C0D34"; "0103" -> "41030200"; "010B" -> "410B20"
+                "0144" -> "41448000"; "0104" -> "410453"; "010F" -> "410F53"; "0146" -> externa(pedidos.count { it == comando })
+                else -> "NO DATA"
+            } + "\r\r>"
+        }
+    }
+
+    @Test fun `RF23 le a temperatura externa sem atrasar os sensores do calculo`() {
+        val canal = CanalIx35(); val coletor = Coletor(ClienteElm(canal), ix35, { 0L })
+        val voltas = List(46) { val antes = canal.pedidos.size; coletor.ler() to canal.pedidos.drop(antes) }
+        // Vale desde a primeira volta, e não se confunde com o ar de admissão.
+        voltas.forEach { (l, _) -> assertEquals(30.0, l.externaC!!, 0.0); assertEquals(43.0, l.arC!!, 0.0) }
+        assertEquals(listOf(0, 15, 30, 45), voltas.indices.filter { "0146" in voltas[it].second })
+        // Toda volta faz as mesmas 5 consultas, e nenhum sensor lento perde a vez.
+        voltas.drop(1).forEach { assertEquals(5, it.second.size) }
+        voltas.drop(1).map { it.second.last() }.filter { it != "0146" }
+            .forEachIndexed { i, c -> assertEquals(listOf("0144", "0104", "010F")[i % 3], c) }
+    }
+
+    @Test fun `RF23 pergunta de novo quando uma resposta da temperatura externa se perde`() {
+        val canal = CanalIx35 { if (it % 2 == 1) "NO DATA" else "414646" }
+        val coletor = Coletor(ClienteElm(canal), ix35, { 0L })
+        repeat(31) { assertEquals(30.0, coletor.ler().externaC!!, 0.0) }
+        // Se o carro parar de informar, ela some em vez de ficar um valor velho. E não insiste a cada volta.
+        val mudo = CanalIx35 { if (it == 1) "414646" else "NO DATA" }
+        val outro = Coletor(ClienteElm(mudo), ix35, { 0L })
+        repeat(15) { assertEquals(30.0, outro.ler().externaC!!, 0.0) }
+        repeat(15) { assertNull(outro.ler().externaC) }
+        assertEquals(3, mudo.pedidos.count { it == "0146" })
+    }
+
+    @Test fun `RF23 carro que nao declara a temperatura externa nao recebe a consulta`() {
+        val canal = CanalIx35(); val coletor = Coletor(ClienteElm(canal), ix35 - 0x46, { 0L })
+        repeat(40) { assertNull(coletor.ler().externaC) }
+        assertFalse("0146" in canal.pedidos)
+    }
+
     @Test fun `detecta PIDs declarados e VIN`() {
         val c = ClienteElm(CanalSimulado({ 0L }))
-        assertTrue(c.declarados().containsAll(listOf(0x0C, 0x0D, 0x10, 0x44)))
+        assertTrue(c.declarados().containsAll(listOf(0x0C, 0x0D, 0x10, 0x44, 0x46)))
         assertFalse(0x5E in c.declarados())
         assertEquals(17, c.vin()!!.length)
         assertEquals(14.1, c.tensao()!!, 0.0)
@@ -121,6 +167,13 @@ class CalculoTest {
         // ar = 2000 x 50 x 2 x 0,85 x 28,97 / (120 x 8,314 x 298,15) = 16,56 g/s
         assertEquals(5.443, m.litrosHora!!, 0.01)
         assertNull(calc(leitura(null)).litrosHora)
+    }
+
+    @Test fun `RF23 a temperatura externa nao entra na conta do consumo`() {
+        val l = leitura(null, map = 50.0)
+        assertEquals(calc(l), calc(l.copy(externaC = -10.0)))
+        // Sem o ar de admissão, a fórmula MAP não serve: a externa não o substitui.
+        assertNull(calc(l.copy(arC = null, externaC = 30.0)).litrosHora)
     }
 
     @Test fun `RF05 corte zera o consumo mas carga alta nao`() {
@@ -351,42 +404,44 @@ class MotorTest {
 
     private fun ar(m: MotorConsumo) = m.painel.ar
 
-    @Test fun `RF23 temperatura do ar com minima maxima e media no tempo`() {
+    @Test fun `RF23 temperatura externa com minima maxima e media no tempo`() {
         val m = MotorConsumo(carro)
-        m.processar(l(0).copy(arC = 30.0)); m.processar(l(1000).copy(arC = 30.0)); m.processar(l(4000).copy(arC = 50.0))
-        assertEquals(ArAdmissao(50.0, 30.0, 50.0, (30.0 * 1 + 50.0 * 3) / 4), ar(m))
+        m.processar(l(0).copy(externaC = 30.0)); m.processar(l(1000).copy(externaC = 30.0)); m.processar(l(4000).copy(externaC = 50.0))
+        assertEquals(ArExterno(50.0, 30.0, 50.0, (30.0 * 1 + 50.0 * 3) / 4), ar(m))
         m.processar(l(5000)) // sem o sensor nesta volta: mostra que não sabe, mas não esquece a viagem
-        assertEquals(ArAdmissao(null, 30.0, 50.0, 45.0), ar(m))
+        assertEquals(ArExterno(null, 30.0, 50.0, 45.0), ar(m))
     }
 
     @Test fun `RF23 intervalo sem leitura nao pesa na media`() {
         val m = MotorConsumo(carro)
-        m.processar(l(0).copy(arC = 30.0)); m.processar(l(1000).copy(arC = 30.0)); m.processar(l(60_000).copy(arC = 60.0))
-        assertEquals(ArAdmissao(60.0, 30.0, 60.0, 30.0), ar(m))
+        m.processar(l(0).copy(externaC = 30.0)); m.processar(l(1000).copy(externaC = 30.0)); m.processar(l(60_000).copy(externaC = 60.0))
+        assertEquals(ArExterno(60.0, 30.0, 60.0, 30.0), ar(m))
     }
 
     @Test fun `RF23 a faixa e da viagem e nao conta com o motor desligado`() {
         val m = MotorConsumo(carro)
-        for (i in 0..20) m.processar(l(i * 1000L).copy(arC = 58.0))
-        m.processar(l(21_000, 0.0, 0.0, 0.0).copy(arC = 80.0)) // carro parado ao sol, motor desligado
+        for (i in 0..20) m.processar(l(i * 1000L).copy(externaC = 58.0))
+        m.processar(l(21_000, 0.0, 0.0, 0.0).copy(externaC = 80.0)) // carro parado ao sol, motor desligado
         assertEquals(58.0, ar(m).maxC!!, 0.0); assertEquals(80.0, ar(m).agoraC!!, 0.0)
         m.atualizarPainel(semDados = true)
         assertNull(ar(m).agoraC); assertEquals(58.0, ar(m).maxC!!, 0.0)
-        m.processar(l(40 * min).copy(arC = 29.0)) // outra viagem
+        m.processar(l(40 * min).copy(externaC = 29.0)) // outra viagem
         assertEquals(29.0, ar(m).maxC!!, 0.0); assertEquals(29.0, ar(m).minC!!, 0.0)
     }
 
     @Test fun `RF23 abastecer corrigir e zerar nao mexem na temperatura`() {
         val m = MotorConsumo(carro); val antes = m.estado
         val a = abast(38.0); m.abastecer(a)
-        for (i in 0..20) m.processar(l(1000 + i * 1000L).copy(arC = 41.0))
+        for (i in 0..20) m.processar(l(1000 + i * 1000L).copy(externaC = 41.0))
         val era = ar(m)
         m.corrigirAbastecimento(antes, a.copy(precoL = 5.0), 5); assertEquals(era, ar(m))
         TipoTrip.entries.forEach { m.zerar(it, 30_000) }; assertEquals(era, ar(m))
     }
 
     @Test fun `RF23 carro sem o sensor fica sem temperatura`() {
-        val m = MotorConsumo(carro); m.rodar(1000, 60); assertEquals(ArAdmissao(), ar(m))
+        val m = MotorConsumo(carro)
+        for (i in 0..60) m.processar(l(i * 1000L).copy(arC = 58.0)) // o ar de admissão não entra no lugar
+        assertEquals(ArExterno(), ar(m))
     }
 
     /** Um roteiro sorteado depois do abastecimento. A mesma semente dá sempre os mesmos passos. */
@@ -579,5 +634,6 @@ class MotorTest {
         assertTrue("km ${m.painel.a.km}", m.painel.a.km in 9.0..12.0)
         assertTrue("media ${m.painel.a.mediaKmL}", m.painel.a.mediaKmL!! in 7.0..18.0)
         assertEquals(m.painel.a.km / m.painel.a.litros, m.painel.a.mediaKmL!!, 1e-9)
+        m.painel.ar.let { assertTrue("$it", it.minC!! in 27.0..28.0 && it.maxC!! in 32.0..33.0 && it.agoraC!! in 27.0..33.0) }
     }
 }

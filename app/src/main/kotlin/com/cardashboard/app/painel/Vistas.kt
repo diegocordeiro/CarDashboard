@@ -69,7 +69,7 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
             Bloco("custo", if (p.geral.custo > 0) Formato.n(p.geral.custoPorKm, 2) else "–", "R$ por km", if (p.geral.custo > 0) "no total" else "sem preço"),
         )
         Vista.AR -> listOf(
-            Bloco("ar agora", graus(p.ar.agoraC), "°C", "ar de admissão", Papel.NORMAL, ar ?: Medidor(0f, Papel.AR)),
+            Bloco("agora", graus(p.ar.agoraC), "°C", "fora do carro", Papel.NORMAL, ar ?: Medidor(0f, Papel.AR)),
             Bloco("mínima", graus(p.ar.minC), "°C", "na viagem"),
             Bloco("máxima", graus(p.ar.maxC), "°C", "na viagem"),
             Bloco("média", graus(p.ar.mediaC), "°C", "na viagem"),
@@ -91,7 +91,7 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
             listOf(Triple(Formato.curto(p.geral.km), "km", Papel.NORMAL), Triple(Formato.curto(p.geral.litros), "litros", Papel.NORMAL)),
         )
         Vista.AR -> Resumo(
-            graus(p.ar.agoraC) + if (p.ar.agoraC == null) "" else "°", "ar de admissão", Papel.NORMAL, ar ?: Medidor(0f, Papel.AR),
+            graus(p.ar.agoraC) + if (p.ar.agoraC == null) "" else "°", "temperatura externa", Papel.NORMAL, ar ?: Medidor(0f, Papel.AR),
             listOf(Triple(graus(p.ar.minC) + "°", "mínima", Papel.NORMAL), Triple(graus(p.ar.maxC) + "°", "máxima", Papel.NORMAL)).map { if (it.first == "–°") it.copy(first = "–") else it },
         )
     }
@@ -101,18 +101,18 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
 
     /** Título e texto do cartão. O mais importante vem primeiro, porque a central corta textos longos. */
     fun titulo(v: Vista): String = when {
-        v == Vista.AR -> p.ar.agoraC?.let { "Ar a ${graus(it)} °C" } ?: "Ar sem leitura"
+        v == Vista.AR -> p.ar.agoraC?.let { "${graus(it)} °C lá fora" } ?: "Externa sem leitura"
         semConsumo -> d.situacao ?: "Sem dados do carro"
         else -> "${d.numero} ${d.unidade}"
     }
     fun texto(v: Vista): String {
         val t = v.trip?.let(p::trip)
         return when {
-            t == null -> if (p.ar.maxC == null) "ar de admissão" else "admissão · máx. ${graus(p.ar.maxC)} °C"
+            t == null -> if (p.ar.maxC == null) "temperatura externa" else "máx. ${graus(p.ar.maxC)} °C na viagem"
             v == Vista.TANQUE && resta != null -> "resta $resta km · média ${Formato.n(t.mediaKmL)}"
             else -> "média ${Formato.n(t.mediaKmL)} · ${Formato.curto(t.km)} km"
         }
     }
 
-    companion object { /** Fim da escala da temperatura, em °C. */ const val AR_MAXIMO = 80.0 }
+    companion object { /** Fim da escala da temperatura, em °C. */ const val AR_MAXIMO = 50.0 }
 }

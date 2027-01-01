@@ -44,6 +44,7 @@ class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Doub
             "010F" -> "410F" + b(76.0 + 12 * sin((relogio() - inicio) / 1000.0 * PI / 60)) // 24 a 48 °C
             "0110" -> "4110" + w(maf * 100)
             "0144" -> "4144" + w(32768.0)
+            "0146" -> "4146" + b(70.0 + 3 * sin((relogio() - inicio) / 1000.0 * PI / 300)) // 27 a 33 °C
             "0152" -> if (etanolPct == null) "NO DATA" else "4152" + b(etanolPct * 2.55)
             "0902" -> "014\r0:490201394248\r1:53553030303030\r2:30303030303030"
             else -> if (comando.startsWith("AT")) "OK" else "NO DATA"
@@ -52,7 +53,7 @@ class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Doub
     }
 
     private fun mapa(base: Int): String {
-        val pids = setOf(0x03, 0x04, 0x0C, 0x0D, 0x0F, 0x10, 0x20, 0x40, 0x44) + (if (etanolPct != null) setOf(0x52) else emptySet())
+        val pids = setOf(0x03, 0x04, 0x0C, 0x0D, 0x0F, 0x10, 0x20, 0x40, 0x44, 0x46) + (if (etanolPct != null) setOf(0x52) else emptySet())
         var bits = 0L
         for (i in 0 until 32) if (base + i + 1 in pids) bits = bits or (1L shl (31 - i))
         return "%08X".format(bits)
