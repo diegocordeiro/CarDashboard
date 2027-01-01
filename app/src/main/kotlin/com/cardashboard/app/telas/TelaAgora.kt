@@ -82,7 +82,11 @@ class TelaAgora(t: MainActivity) : Tela(t) {
 
         ar.valor(Formato.n(p.ar.agoraC, 0), "°C")
         val ligado = p.estado == EstadoMotor.ANDANDO || p.estado == EstadoMotor.PARADO || p.estado == EstadoMotor.CORTE
-        ar.sub(if (p.ar.minC == null) (if (ligado) "O carro não informa" else "Aparece com o motor ligado") else "${if (andamento) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C")
+        ar.sub(when {
+            p.ar.minC != null -> "${if (andamento) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C"
+            p.ar.agoraC != null -> "Mínima e máxima com o motor ligado"
+            else -> if (ligado) "O carro não informa" else "Aparece com o motor ligado"
+        })
         calor.fracao = (p.ar.agoraC ?: 0.0) / Conteudo.AR_MAXIMO
         conectar.visibility = if (c == Conexao.DESCONECTADO && Central.config.leitor != null) View.VISIBLE else View.GONE
     }
