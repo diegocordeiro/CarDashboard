@@ -12,7 +12,7 @@ Muitos carros não mostram consumo no painel. O CarDashboard lê os sensores por
 
 - Consumo instantâneo e média em km/L, litros gastos, km rodados e autonomia.
 - Três contadores: **Viagem**, **Tanque** e **Total**.
-- Temperatura do ar de admissão, com mínima e máxima da viagem.
+- Temperatura externa, com mínima e máxima da viagem, se o carro informar.
 - Na tela inicial do Android Auto, um cartão ao lado do mapa. Com o app aberto, quatro abas com os números grandes.
 - No celular, custo em reais, histórico com gráficos, abastecimentos e um widget.
 - Manutenção: próxima revisão, desgaste das peças, avisos e custos por mês, ano e km.
@@ -52,7 +52,7 @@ Faça com o carro parado e em lugar ventilado, porque o motor precisa ficar liga
    - toque 10 vezes em **Versão** para ativar o modo desenvolvedor;
    - no menu de três pontos, abra **Configurações do desenvolvedor** e marque **Fontes desconhecidas**.
 5. **Abra na central.** Conecte o celular ao carro, ligue o motor e toque no CarDashboard. Se aparecer uma tela com botão de pausar, toque na seta de voltar para ver as abas.
-6. **Dirija.** O app grava a viagem sozinho. O cartão aparece ao lado do mapa. Os botões ao lado do pausar trocam de contador e mostram a temperatura.
+6. **Dirija.** O app grava a viagem sozinho. O cartão aparece ao lado do mapa. Os botões ao lado do pausar trocam de contador e mostram a temperatura externa.
 
 Depois, faça dois ajustes que melhoram o resultado:
 
