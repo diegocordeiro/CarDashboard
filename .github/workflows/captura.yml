@@ -27,7 +27,7 @@ jobs:
           pip install -q pillow; python3 .captura/dirigir6.py ${{ matrix.parte }}
       - if: always()
         run: |
-          mkdir -p .captura/fotos; ls -la .captura/fotos; tar cf - -C .captura/fotos . | xz -9 | base64 -w 3900 > p.txt; wc -lc p.txt
+          mkdir -p .captura/fotos; ls -la .captura/fotos; tar cf - -C .captura/fotos . | xz -9 | base64 -w 3900 > p.txt; echo >> p.txt; wc -lc p.txt
           i=0; while read -r l; do i=$((i+1)); [ $i -le 10 ] && echo "::notice title=p$i::$l"; done < p.txt
       - if: always()
         run: |

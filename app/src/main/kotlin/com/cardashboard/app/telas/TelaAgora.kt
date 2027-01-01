@@ -84,7 +84,7 @@ class TelaAgora(t: MainActivity) : Tela(t) {
         val ligado = p.estado == EstadoMotor.ANDANDO || p.estado == EstadoMotor.PARADO || p.estado == EstadoMotor.CORTE
         ar.sub(when {
             p.ar.minC != null -> "${if (andamento) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C"
-            p.ar.agoraC != null -> "Mínima e máxima com o motor ligado"
+            p.ar.agoraC != null -> "Mín. e máx. só na viagem"
             else -> if (ligado) "O carro não informa" else "Aparece com o motor ligado"
         })
         calor.fracao = (p.ar.agoraC ?: 0.0) / Conteudo.AR_MAXIMO
