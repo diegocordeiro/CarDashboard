@@ -12,6 +12,7 @@ Muitos carros não mostram consumo no painel. O CarDashboard lê os sensores por
 
 - Consumo instantâneo e média em km/L, litros gastos, km rodados e autonomia.
 - Três contadores: **Viagem**, **Tanque** e **Total**.
+- Quanto etanol há no tanque, estimado pelos abastecimentos.
 - Temperatura externa, com mínima e máxima da viagem, se o carro informar.
 - Na tela inicial do Android Auto, um cartão ao lado do mapa. Com o app aberto, quatro abas com os números grandes.
 - No celular, custo em reais, histórico com gráficos, abastecimentos e um widget.
@@ -19,7 +20,7 @@ Muitos carros não mostram consumo no painel. O CarDashboard lê os sensores por
 
 O cálculo considera a mistura de etanol e gasolina, com o percentual de etanol da gasolina ajustável. Dá para cadastrar mais de um carro.
 
-O app só lê dados: não apaga falhas nem altera nada no carro. Também não usa internet nem localização. Tudo fica no celular, a não ser que você ligue o [backup](#backup-no-google-drive).
+O app só lê dados: não apaga falhas nem altera nada no carro. Com o carro parado, ele também tenta ler a mistura de etanol direto do motor; para desligar, use **Ajustes > Buscar a mistura no carro**. Também não usa internet nem localização. Tudo fica no celular, a não ser que você ligue o [backup](#backup-no-google-drive).
 
 ## O que você precisa
 
