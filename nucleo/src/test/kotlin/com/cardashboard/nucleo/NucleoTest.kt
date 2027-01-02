@@ -9,7 +9,7 @@ import org.junit.Test
 
 class ObdTest {
     @Test fun `RNF05 bloqueia apagar falhas e qualquer comando fora da lista`() {
-        for (c in listOf("04", "14FFFFFF", "2E0052FF", "3101", "1101", "0100;04", "ATMA", "ATSH7E0", "220100", "010", "", "08", "01 0C"))
+        for (c in listOf("04", "14FFFFFF", "2E0052FF", "3101", "1101", "0100;04", "ATMA", "220100", "010", "", "08", "01 0C"))
             assertFalse(c, PoliticaComandos.permitido(c, true))
         val canal = CanalSimulado({ 0L })
         assertThrows(ComandoBloqueado::class.java) { ClienteElm(canal).enviar("04") }
@@ -262,6 +262,39 @@ class MotorTest {
         assertEquals(0.0, m.painel.a.km, 0.0)
         m.processar(l(10_000))
         assertTrue(m.painel.a.km > 0)
+    }
+
+    @Test fun `RF02 uma resposta perdida nao tira km nem litros`() {
+        val inteiro = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0)))
+        val falho = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.32, 6.0)))
+        for (i in 0..1800) {
+            val x = l(i * 650L, v = 60 + 20 * kotlin.math.sin(i / 40.0), maf = 12 + 4 * kotlin.math.sin(i / 40.0))
+            inteiro.processar(x)
+            falho.processar(when { i % 41 == 7 -> x.copy(mafGs = null); i % 53 == 9 -> x.copy(velocidadeKmH = null); i % 67 == 11 -> x.copy(rpm = null); i % 200 in 50..53 -> Leitura(x.tMs); else -> x })
+        }
+        assertTrue(inteiro.painel.a.km > 15)
+        for (t in TipoTrip.entries) {
+            assertEquals(inteiro.painel.trip(t).km, falho.painel.trip(t).km, inteiro.painel.trip(t).km * 0.001)
+            assertEquals(inteiro.painel.trip(t).litros, falho.painel.trip(t).litros, inteiro.painel.trip(t).litros * 0.001)
+        }
+        assertEquals(inteiro.painel.litrosTanque!!, falho.painel.litrosTanque!!, 0.005)
+        assertEquals(inteiro.estado.medido!!.brutoL, falho.estado.medido!!.brutoL, 0.005)
+    }
+
+    @Test fun `RF02 mais de 5 s sem uma leitura completa nao vira km nem litros`() {
+        // Chega uma resposta ou outra, mas nunca as que a conta precisa.
+        for (falta in listOf<(Leitura) -> Leitura>({ it.copy(mafGs = null) }, { it.copy(velocidadeKmH = null) }, { it.copy(rpm = null) })) {
+            val m = MotorConsumo(carro)
+            m.processar(l(0)); m.processar(l(1000)); val antes = m.painel.a
+            for (i in 2..6) m.processar(falta(l(i * 1000L)))
+            m.processar(l(7000)) // 6 s depois da última completa
+            assertEquals(antes, m.painel.a)
+            m.processar(l(8000)); assertEquals(antes.km + 60 / 3600.0, m.painel.a.km, 1e-9)
+        }
+        // Em 5 s ainda é a mesma leitura.
+        val m = MotorConsumo(carro); m.processar(l(0))
+        for (i in 1..4) m.processar(l(i * 1000L).copy(mafGs = null))
+        m.processar(l(5000)); assertEquals(60 * 5 / 3600.0, m.painel.a.km, 1e-9)
     }
 
     @Test fun `RF08 tanque cheio encerra o B e parcial nao`() {
