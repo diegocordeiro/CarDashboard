@@ -13,4 +13,4 @@ Local no repositório: `specs/mistura/tasks.md`
 - [ ] **M06** Ver em Sensores quantas perguntas o motor respondeu depois da primeira viagem.
 - [ ] **M07** Conferir se a legenda "~34% de etanol" cabe embaixo do bloco da média.
 - [ ] **M08** Enviar as respostas depois de 2 ou 3 abastecimentos com misturas bem diferentes, rodando ao menos 15 min após cada um.
-- [ ] **M09** Testar os sensores com a chave ligada e depois desligada, e comparar as leituras por segundo. Em 1/1/2027 eram 3,6. Se caírem com a chave ligada, as perguntas deixam o leitor mais lento.
+- [ ] **M09** Testar os sensores logo depois de algumas perguntas e comparar as leituras por segundo com as de antes (3,6 em 1/1/2027). Se caírem, as perguntas deixam o leitor mais lento.
