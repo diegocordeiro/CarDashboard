@@ -31,23 +31,29 @@ Uma **rodada** passa por todas as perguntas, continuando de uma parada para a ou
 
 ## Quando desistir
 
-O consumo vale mais que a busca. Por isso:
+O consumo vale mais que a busca. A leitura normal seguinte diz se a pergunta fez mal ao leitor:
 
 | O que acontece | O que o app faz |
 | --- | --- |
-| O leitor não termina uma pergunta em 1,5 s | Interrompe, não repete essa pergunta e para a busca nesta viagem |
-| 3 leituras normais incompletas logo depois de uma pergunta | Para a busca nesta viagem |
-| O leitor se cala depois de uma pergunta | Reinicia o leitor |
-| O leitor trava, cai ou só volta depois de reiniciado | Conta como falha, não repete essa pergunta e espera 1 h |
-| O leitor recusa o endereço do motor | Conta como falha e espera 1 h |
-| 2 falhas | Desliga a busca neste carro |
-| Nenhuma resposta nas duas primeiras rodadas | Desliga a busca neste carro |
+| O leitor não termina a resposta em 1,5 s | Interrompe, não repete essa pergunta e para a busca até a próxima conexão |
+| 3 leituras normais vêm incompletas logo depois de uma pergunta | Para a busca até a próxima conexão |
+| O leitor recusa o endereço do motor, não confirma a volta ao endereço padrão ou não sabe dizer a rede | Falha |
+| A conexão cai durante uma pergunta ou até 30 s depois | Falha |
+| O carro se cala durante uma pergunta ou até 30 s depois | Reinicia o leitor. Quando as leituras voltam, pergunta há quanto tempo o motor está ligado (`011F`). Se ele não foi desligado, quem parou foi o leitor: falha |
+| O carro se cala 3 vezes sem nenhuma pergunta que dê certo no meio | Desliga a busca neste carro |
+| A rede do carro é outra, ou o motor não responde a nada nas duas primeiras rodadas | Desliga a busca neste carro |
 
-Se o leitor demorar mais de 1 min para voltar, quem parou foi a ignição, e não conta como falha. Desligar e ligar a chave em Ajustes recomeça a busca, sem apagar o que já foi guardado.
+Uma **falha** faz a busca esperar 1 h, sem repetir a pergunta que estava em curso. Na segunda falha, a busca se desliga neste carro.
+
+- Se o carro não responder a `011F`, vale o tempo: se as leituras voltam em até 15 s, foi o leitor; depois disso, a ignição.
+- Fechar o app, trocar de carro, desligar a chave ou testar os sensores no meio de uma pergunta não conta como falha.
+- Desligar e ligar a chave em Ajustes recomeça a busca, sem apagar o que já foi guardado.
+
+**Limite conhecido:** a norma da tomada OBD2 pede energia permanente. Em um carro que corta a energia da tomada junto com a ignição, desligar o motor durante as perguntas parece uma queda do leitor. Na segunda vez a busca se desliga, e o consumo não muda.
 
 ## O que é guardado
 
-Um arquivo por carro, no próprio celular, com até 2 MB: hora, rodada, pergunta, rotação, pressão do coletor, temperatura do ar e resposta. Cada rodada começa com a mistura estimada, os litros no tanque e os km. O backup não leva esse arquivo, e restaurar um backup o apaga.
+Um arquivo por carro, no próprio celular, com até 2 MB: hora, rodada, pergunta, rotação, pressão do coletor, temperatura do ar e resposta. Cada rodada começa com a mistura estimada, os litros no tanque e os km. O backup não leva esse arquivo. Restaurar um backup apaga as respostas, e o app avisa antes. Excluir o carro apaga as dele.
 
 Em **Ajustes > Sensores do carro**, o cartão **Busca da mistura** diz em que ponto ela está e tem o botão **Enviar as respostas**. O arquivo enviado leva também os abastecimentos registrados, sem os preços.
 
@@ -55,8 +61,8 @@ Em **Ajustes > Sensores do carro**, o cartão **Busca da mistura** diz em que po
 
 - **BM-01:** com as mesmas leituras, km, litros, médias e autonomia são idênticos com a busca ligada, desligada ou falhando.
 - **BM-02:** nenhuma pergunta fora da lista chega ao carro, e nenhuma da lista com o carro andando.
-- **BM-03:** a busca nunca deixa o app mais de 5 s sem uma leitura normal, a não ser nas 2 falhas que a desligam.
-- **BM-04:** com um leitor que recusa, trava ou perde respostas, a busca para sozinha e a leitura do consumo continua.
+- **BM-03:** a busca nunca deixa o app mais de 5 s sem uma leitura que sirva para a conta do consumo, a não ser nas falhas, que são no máximo 2.
+- **BM-04:** com um leitor que recusa, trava, demora a voltar ou perde respostas, a busca para sozinha e a leitura do consumo continua.
 - **BM-05:** a busca continua de onde parou depois de fechar o app.
 
 ## Próximo passo

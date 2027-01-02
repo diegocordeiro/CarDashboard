@@ -33,6 +33,15 @@ def recusa():
     subir(3); ir('Buscar a mistura no carro'); ir('Buscar a mistura no carro'); subir(3); ir('Sensores do carro'); diz('depois de ligar de novo: '+' | '.join(textos())); diz(arquivo('cat files/mistura/1.txt'))
 def letra():
     sh('am','force-stop',P); sh('settings put system font_scale 1.3'); tela(1080,2520,500); time.sleep(3); abrir(); aba('Ajustes'); ir('Sensores do carro'); foto('2f-letra',330); diz(' | '.join(textos())); sh('settings put system font_scale 1.0'); tela(1080,2520,420); time.sleep(2)
-for f in {'1':(imagens,cartao,ajustes),'2':(busca,agora,desligar,recusa,letra)}[PARTE]: seguro(f)
+def matar():
+    """O Android fecha o app no meio de uma rodada: a busca continua de onde parou."""
+    def simular(): abrir(); aba('Ajustes'); subir(3); ir('Simular um carro'); time.sleep(3); subir(3); ir('Sensores do carro')
+    simular(); time.sleep(50); diz('antes de fechar: '+' | '.join(textos()))
+    sh('run-as',P,'kill','-9',sh('pidof',P).strip()); time.sleep(3)
+    for n in arquivo('ls files/mistura').split(): x=arquivo(f'cat files/mistura/{n}'); diz(f'{n} depois de fechar: '+(x if n.endswith('.txt') else f'{len(x.splitlines())} linhas, ultima: {x[-90:]!r}'))
+    simular(); time.sleep(25); diz('depois de abrir de novo: '+' | '.join(textos())); foto('2g-continua',330)
+    for n in arquivo('ls files/mistura').split():
+        x=arquivo(f'cat files/mistura/{n}'); diz(f'{n}: '+(x if n.endswith('.txt') else f'{len(x.splitlines())} linhas, tortas: {sum(l.count(";")!=6 for l in x.splitlines())}'))
+for f in {'1':(imagens,cartao,ajustes),'2':(busca,agora,desligar,recusa,matar,letra)}[PARTE]: seguro(f)
 relato.append('FATAL: '+'\n'.join(adb('logcat','-d','-b','crash').splitlines()[:25]))
 open('.captura/fotos/relato.txt','w').write('\n'.join(relato))
