@@ -3,6 +3,7 @@ package com.cardashboard.app.painel
 import com.cardashboard.app.dados.Vista
 import com.cardashboard.nucleo.contratos.ArExterno
 import com.cardashboard.nucleo.contratos.EstadoMotor
+import com.cardashboard.nucleo.contratos.OrigemMistura
 import com.cardashboard.nucleo.contratos.Painel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +25,17 @@ class VistasTest {
         for ((graus, nivel) in listOf(30.0 to 0.6f, 55.0 to 1f, -3.0 to 0f)) conteudo(ArExterno(graus)).run {
             assertEquals(nivel, medidorCartao(Vista.AR).nivel, 1e-6f); assertEquals(nivel, blocos(Vista.AR)[0].medidor!!.nivel, 1e-6f)
         }
+    }
+
+    @Test fun `RF11 RF15 a legenda da media do tanque diz quanto etanol ha nele`() {
+        fun legenda(pct: Double, o: OrigemMistura) = Conteudo(Painel(EstadoMotor.ANDANDO, kmL = 10.0, etanolPct = pct, origemMistura = o), 58.0, "").blocos(Vista.TANQUE).single { it.rotulo == "média" }.legenda
+        assertEquals("~34% de etanol", legenda(33.6, OrigemMistura.ESTIMATIVA)) // o til diz que é estimativa
+        assertEquals("34% de etanol", legenda(33.6, OrigemMistura.CARRO))
+        assertEquals("~100% de etanol", legenda(100.0, OrigemMistura.ESTIMATIVA))
+        // Os outros blocos do tanque e as outras abas não mudam.
+        val c = Conteudo(Painel(EstadoMotor.ANDANDO, kmL = 10.0, etanolPct = 34.0), 58.0, "")
+        assertEquals(listOf("resta", "média", "rodou", "gastou"), c.blocos(Vista.TANQUE).map { it.rotulo })
+        for (v in Vista.entries - Vista.TANQUE) c.blocos(v).forEach { assertFalse("$v", "etanol" in it.legenda) }
     }
 
     @Test fun `RF23 sem leitura mostra traco`() {

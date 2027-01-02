@@ -3,6 +3,7 @@ package com.cardashboard.app.painel
 import com.cardashboard.app.R
 import com.cardashboard.app.dados.Vista
 import com.cardashboard.nucleo.contratos.EstadoMotor
+import com.cardashboard.nucleo.contratos.OrigemMistura
 import com.cardashboard.nucleo.contratos.Painel
 import kotlin.math.roundToInt
 
@@ -37,6 +38,8 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
     }
     private val tanque: Medidor? get() { val tem = p.litrosTanque ?: return null; val cap = capacidadeL ?: return null; return Medidor(escala(tem.roundToInt().toDouble(), cap), Papel.RESTA) }
     private val nivelL: String? get() { val tem = p.litrosTanque ?: return null; val cap = capacidadeL ?: return null; return "${Formato.n(tem, 0)} de ${Formato.n(cap, 0)} L" }
+    /** O etanol no tanque. O til marca a estimativa pelos abastecimentos; sem ele, quem informou foi o carro (RF-15). */
+    private val etanol get() = (if (p.origemMistura == OrigemMistura.CARRO) "" else "~") + "${Formato.n(p.etanolPct, 0)}% de etanol"
     private val ar get() = p.ar.agoraC?.let { Medidor(escala(it.roundToInt().toDouble(), AR_MAXIMO), Papel.AR) }
     /** O que falta para haver autonomia: a capacidade, um tanque cheio ou alguns km. */
     private val faltaTanque get() = if (capacidadeL == null) "falta a capacidade" else if (p.litrosTanque == null) "falta tanque cheio" else null
@@ -58,7 +61,7 @@ class Conteudo(private val p: Painel, private val capacidadeL: Double?, semDados
         )
         Vista.TANQUE -> listOf(
             Bloco("resta", resta ?: "–", "km", faltaTanque ?: nivelL!!, Papel.RESTA, tanque),
-            Bloco("média", Formato.n(p.b.mediaKmL), "km/L", "do tanque", Papel.MEDIA),
+            Bloco("média", Formato.n(p.b.mediaKmL), "km/L", etanol, Papel.MEDIA),
             Bloco("rodou", Formato.curto(p.b.km), "km", "neste tanque"),
             Bloco("gastou", Formato.curto(p.b.litros), "litros", "neste tanque"),
         )
