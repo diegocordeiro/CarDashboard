@@ -44,7 +44,7 @@ Cada pacote tem um único agente responsável por vez.
 
 ## Regras invioláveis
 
-- **O carro é só leitura.** Envie apenas comandos `AT` da lista permitida e consultas OBD dos modos `01` e `09`. A única exceção é a leitura `220052` (percentual de etanol), com o carro parado. Nunca envie o modo `04` (apaga falhas) nem comandos de escrita. O bloqueio fica no código, com teste.
+- **O carro é só leitura.** Envie apenas comandos `AT` da lista permitida e consultas OBD dos modos `01` e `09`. As únicas exceções, sempre com o carro parado, são a leitura `220052` (percentual de etanol) e as perguntas de leitura ao motor listadas em `PerguntasMotor.kt` (modos `21` e `22`, aprovadas em 2/1/2027; [spec](specs/mistura/spec.md)). Aumentar essa lista exige aprovação do dono do projeto. Nunca envie o modo `04` (apaga falhas) nem comandos de escrita. O bloqueio fica no código, com teste.
 - Não peça permissão de internet nem de localização. O backup sai só pelo arquivo que o motorista escolheu (RF-30).
 - Restaurar um backup exige conferir o arquivo inteiro e guardar antes uma cópia dos dados atuais.
 - Não invente dados. Um intervalo sem leitura maior que 5 s é registrado como falha.

@@ -5,14 +5,18 @@ import android.widget.LinearLayout
 import com.cardashboard.app.Central
 import com.cardashboard.app.Conexao
 import com.cardashboard.app.painel.Formato
+import com.cardashboard.app.servico.Busca
 import com.cardashboard.nucleo.obd.Pid
 import com.cardashboard.nucleo.obd.Relatorio
 import com.cardashboard.nucleo.obd.Situacao
+import kotlin.concurrent.thread
 
 /** Parte B da etapa 0: descobre o que o carro informa (specs/prova/spec.md). */
 class TelaSensores(t: MainActivity) : Tela(t) {
     private val estado = t.texto("", 17f, Tema.suave)
     private val testar = t.botao("Testar por 60 segundos", true) { Central.testePedido = true; atualizar() }
+    private val busca = t.texto("", 17f, Tema.suave)
+    private val enviar = t.botao("Enviar as respostas") { enviarRespostas() }
     private val lista = t.coluna(0) {}
     private var mostrado: Relatorio? = null
 
@@ -20,7 +24,9 @@ class TelaSensores(t: MainActivity) : Tela(t) {
         coluna(20) {
             cheio(cabecalho("Sensores"))
             cheio(texto("Faça com o carro parado, em lugar ventilado, com o motor ligado. Durante o teste, acelere de leve duas ou três vezes.", 16f, Tema.suave))
-            cheio(testar); cheio(estado); cheio(lista)
+            cheio(testar); cheio(estado)
+            cheio(cartao(12) { cheio(texto("Busca da mistura", 20f, forte = true)); cheio(busca); cheio(enviar) })
+            cheio(lista)
         }
     }
 
@@ -30,8 +36,19 @@ class TelaSensores(t: MainActivity) : Tela(t) {
         testar.isEnabled = pronto && prog == null && !Central.testePedido; testar.alpha = if (testar.isEnabled) 1f else 0.5f
         estado.text = when { prog != null -> "Testando: $prog%"; !pronto -> Central.conexao.texto + ". Conecte o leitor para testar."; else -> "" }
         estado.visibility = if (estado.text.isEmpty()) View.GONE else View.VISIBLE
+        val carro = Central.carro.id
+        busca.text = if (Central.config.buscaMistura) Busca.estado(tela, carro).resumo(System.currentTimeMillis()) else "Desligada em Ajustes."
+        enviar.visibility = if (Busca.temRespostas(tela, carro)) View.VISIBLE else View.GONE
         val r = Central.relatorio
         if (r != null && r !== mostrado) { mostrado = r; preencher(r) }
+    }
+
+    private fun enviarRespostas() {
+        val c = Central.carro
+        thread {
+            val r = Busca.relatorio(tela, c)
+            tela.runOnUiThread { if (!tela.isDestroyed) tela.compartilharArquivo("mistura-${System.currentTimeMillis()}.csv", "text/csv", r) }
+        }
     }
 
     private fun preencher(r: Relatorio) = tela.run {

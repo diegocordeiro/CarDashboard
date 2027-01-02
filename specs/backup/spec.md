@@ -30,13 +30,13 @@ Atende RF-30 e RNF-09. O pedido do dono do projeto é um backup como o do WhatsA
 | `notas/` | Notas fiscais, se o motorista deixar ligado |
 | `fim.txt` | Quantidade de arquivos. Vem por último e prova que o zip está completo |
 
-Ficam de fora o registro de diagnóstico e o serviço que ainda está sendo preenchido.
+Ficam de fora o registro de diagnóstico, o serviço que ainda está sendo preenchido e as respostas da [busca da mistura](../mistura/spec.md).
 
 ## Restaurar
 
 1. O motorista escolhe o arquivo no Drive. Em um app sem dados, a tela Agora já oferece isso.
 2. O app confere se o arquivo está completo, se é do CarDashboard e se o banco abre sem erro.
-3. Mostra a data, o carro e o hodômetro do backup e pede confirmação.
+3. Mostra a data, o carro e o hodômetro do backup e pede confirmação. Se houver respostas da busca da mistura, avisa que elas serão apagadas.
 4. Guarda uma cópia dos dados atuais no celular.
 5. Troca os dados e volta a funcionar com eles.
 6. O arquivo restaurado passa a ser o destino dos próximos backups.

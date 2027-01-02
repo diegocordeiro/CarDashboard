@@ -28,6 +28,7 @@ import com.cardashboard.app.telas.MainActivity
 import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.Leitura
 import com.cardashboard.nucleo.obd.AmbienteColeta
+import com.cardashboard.nucleo.obd.BuscaMistura
 import com.cardashboard.nucleo.obd.Canal
 import com.cardashboard.nucleo.obd.CanalSimulado
 import com.cardashboard.nucleo.obd.CicloColeta
@@ -118,6 +119,9 @@ class ColetaService : Service() {
         private var ultimaFase = ""
         /** Leu o motor ligado desde o último fim de viagem. */
         private var andou = false
+        private var busca: BuscaMistura? = null
+        /** De que carro e de que vez é a [busca]. */
+        private var buscaDe = 0L to 0
 
         fun iniciar() = thread(name = "coleta") {
             UMA_POR_VEZ.withLock { // a sessão anterior precisa soltar o leitor, que atende um por vez
@@ -170,6 +174,8 @@ class ColetaService : Service() {
         override fun desconectar() {
             aberto?.close()
             aberto = null
+            busca?.desconectou(porVontade = !ativo)
+            busca = null
             Central.testeProgresso = null
             Central.testePedido = false // senão o teste começaria sozinho na próxima conexão, talvez com o carro andando
         }
@@ -197,6 +203,7 @@ class ColetaService : Service() {
 
         override fun leitura(l: Leitura): Boolean {
             if (!ativo) return false
+            busca?.leitura(l)
             Central.processar(l, simulando)
             if (agora() - telaMs > 3_000) { telaMs = agora(); atualizarFora() }
             if (simulando) Thread.sleep(250)
@@ -204,7 +211,10 @@ class ColetaService : Service() {
         }
 
         override fun entreLeituras(cliente: ClienteElm, leitor: String) {
-            if (!Central.testePedido) return
+            val testar = Central.testePedido
+            buscarMistura(cliente, leitor, podePerguntar = Central.config.buscaMistura && !testar)
+            if (!testar) return
+            if (busca?.livre == true) busca = null // o que acontecer no teste não tem a ver com a última pergunta
             Central.testePedido = false
             Central.testeProgresso = 0
             Central.avisarMudanca()
@@ -212,6 +222,20 @@ class ColetaService : Service() {
                 .executar(leitor, 60_000, { ativo }) { Central.testeProgresso = it; Central.avisarMudanca() }
             Central.testeProgresso = null
             Central.avisarMudanca()
+        }
+
+        /** Nenhum erro daqui pode parar a leitura do carro. Só a queda do leitor segue adiante, porque quem reconecta é o ciclo. */
+        private fun buscarMistura(cliente: ClienteElm, leitor: String, podePerguntar: Boolean) {
+            val ctx = this@ColetaService
+            val carro = Central.carro.id
+            val vez = Busca.vez
+            val outra = busca == null || buscaDe != carro to vez
+            // Antes de dar lugar a outra, ela termina de conferir se a última pergunta fez mal ao leitor.
+            if (outra && busca?.livre != false) {
+                busca = BuscaMistura(Busca.estado(ctx, carro), ::relogio) { e, linha -> Busca.guardar(ctx, carro, vez, e, linha) }
+                buscaDe = carro to vez
+            }
+            try { busca?.passo(cliente, podePerguntar && !outra) { Busca.contexto(leitor) } } catch (e: RuntimeException) { Diario.falha("Busca da mistura", e) }
         }
     }
 

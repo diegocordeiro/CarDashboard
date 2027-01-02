@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import com.cardashboard.app.Central
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.Backup
+import com.cardashboard.app.servico.Busca
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.app.servico.Diario
 import com.cardashboard.app.servico.Rotina
@@ -133,7 +134,8 @@ class TelaBackup(t: MainActivity) : Tela(t) {
     private fun abrir(u: Uri) = fazer("Abrindo e conferindo o backup…", { Backup.abrir(tela, u) }) { a: BackupAberto ->
         tela.avisar(
             "Restaurar este backup?",
-            "${resumo(a.resumo)}\n\nOs dados que estão neste celular serão trocados pelos do backup. Uma cópia deles fica guardada, caso queira voltar." + if (a.resumo.comNotas) "" else "\n\nEste backup não tem as notas fiscais.",
+            "${resumo(a.resumo)}\n\nOs dados que estão neste celular serão trocados pelos do backup. Uma cópia deles fica guardada, caso queira voltar." + (if (a.resumo.comNotas) "" else "\n\nEste backup não tem as notas fiscais.") +
+                if (Busca.temAlguma(tela)) "\n\nAs respostas da busca da mistura não ficam no backup nem na cópia. Se ainda não enviou, envie antes." else "",
             "Restaurar", "Cancelar", ::desistiu,
         ) {
             fazer("Restaurando…", { Backup.restaurar(tela.applicationContext, a, u) }) {
