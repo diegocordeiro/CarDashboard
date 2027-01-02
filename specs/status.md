@@ -33,7 +33,7 @@
 - Só Bluetooth clássico. Leitores BLE não funcionam.
 - O custo começa a contar depois do primeiro abastecimento registrado, quando o app conhece o preço.
 - O etanol do posto tem um pouco de água, que a fórmula ignora. Um tanque só de etanol pode pedir calibração diferente de um só de gasolina.
-- Se o leitor travar em uma pergunta da busca da mistura, a viagem perde uns 15 s de leitura. Depois da segunda vez, a busca se desliga.
+- Se o leitor travar por causa da busca da mistura, a viagem perde o trecho até ele voltar, em geral uns 15 s. Na segunda vez, a busca se desliga.
 - A última viagem só é gravada no histórico quando a próxima começa. A tela Viagens já a mostra antes disso.
 - Viagens gravadas antes das barras continuam com o gráfico em linha.
 - A temperatura externa é a que o carro informa. Ela ainda não foi comparada com um termômetro.

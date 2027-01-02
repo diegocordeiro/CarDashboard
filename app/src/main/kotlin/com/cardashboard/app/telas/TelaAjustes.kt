@@ -139,7 +139,7 @@ class TelaCarro(t: MainActivity, private var carro: Carro) : Tela(t) {
             cheio(texto("Quando o celular se conectar a essa central, o app troca para este carro e começa a gravar.", 15f, Tema.suave))
             cheio(botao("Salvar", true) { salvar() })
             if (carro.id != 0L && Central.banco.carros().count { it.nome != Central.CARRO_SIMULADO } > 1 && carro.nome != Central.CARRO_SIMULADO) cheio(botao("Excluir carro") {
-                avisar("Excluir ${carro.nome}?", "Viagens, abastecimentos e serviços deste carro serão apagados. Não é possível desfazer.", "Excluir", "Cancelar") { Central.excluirCarro(carro.id); voltar() }
+                avisar("Excluir ${carro.nome}?", "Viagens, abastecimentos e serviços deste carro serão apagados. Não é possível desfazer.", "Excluir", "Cancelar") { if (Central.excluirCarro(carro.id)) Busca.esquecer(tela, carro.id); voltar() }
             })
         }
     }

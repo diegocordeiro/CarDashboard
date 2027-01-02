@@ -281,6 +281,17 @@ class MotorTest {
         assertEquals(inteiro.estado.medido!!.brutoL, falho.estado.medido!!.brutoL, 0.005)
     }
 
+    @Test fun `RF06 km e litros usam a media entre as duas leituras`() {
+        val m = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.0, 6.0)))
+        m.processar(l(0, v = 40.0, maf = 10.0)); m.processar(l(2000, v = 80.0, maf = 30.0))
+        assertEquals(60.0 * 2 / 3600, m.painel.a.km, 1e-9)
+        assertEquals(20.0 * 3600 / (14.7 * 745) * 2 / 3600, m.painel.a.litros, 1e-9)
+        // Com uma resposta perdida no meio, as pontas são as mesmas.
+        val n = MotorConsumo(carro, EstadoCarro(tanque = Tanque(50.0, 0.0, 6.0)))
+        n.processar(l(0, v = 40.0, maf = 10.0)); n.processar(l(1000, v = 70.0).copy(mafGs = null)); n.processar(l(2000, v = 80.0, maf = 30.0))
+        assertEquals(m.painel.a, n.painel.a)
+    }
+
     @Test fun `RF02 mais de 5 s sem uma leitura completa nao vira km nem litros`() {
         // Chega uma resposta ou outra, mas nunca as que a conta precisa.
         for (falta in listOf<(Leitura) -> Leitura>({ it.copy(mafGs = null) }, { it.copy(velocidadeKmH = null) }, { it.copy(rpm = null) })) {

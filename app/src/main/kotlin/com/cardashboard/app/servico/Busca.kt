@@ -9,39 +9,35 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Guarda no celular o que o motor respondeu à busca da mistura (RF-15), um arquivo por carro, até o motorista enviar.
+ * O que o motor respondeu à busca da mistura (RF-15), guardado neste celular até o motorista enviar.
  * As regras ficam em BuscaMistura. Nada daqui entra no consumo.
  */
 object Busca {
-    private const val LIMITE = 2_000_000
-    private val estados = HashMap<Long, EstadoBusca>()
+    private class DoCarro(val arquivo: ArquivoBusca) { var estado = arquivo.ler() }
+
+    private val carros = HashMap<Long, DoCarro>()
 
     /** Muda quando a busca recomeça ou os dados são trocados: o que uma conexão antiga ainda mandar não vale mais. */
     @Volatile var vez = 0
         private set
 
     private fun pasta(ctx: Context) = File(ctx.filesDir, "mistura")
-    private fun respostas(ctx: Context, carro: Long) = File(pasta(ctx), "$carro.csv")
-    private fun situacao(ctx: Context, carro: Long) = File(pasta(ctx), "$carro.txt")
+    private fun de(ctx: Context, carro: Long) = carros.getOrPut(carro) { DoCarro(ArquivoBusca(pasta(ctx), carro)) }
 
-    fun temRespostas(ctx: Context, carro: Long) = respostas(ctx, carro).length() > 0
+    @Synchronized fun estado(ctx: Context, carro: Long): EstadoBusca = de(ctx, carro).estado
+    @Synchronized fun temRespostas(ctx: Context, carro: Long) = de(ctx, carro).arquivo.temRespostas
+    fun temAlguma(ctx: Context) = Central.banco.carros().any { temRespostas(ctx, it.id) }
 
-    @Synchronized fun estado(ctx: Context, carro: Long): EstadoBusca = estados.getOrPut(carro) {
-        EstadoBusca.ler(try { situacao(ctx, carro).takeIf { it.isFile }?.readText() } catch (_: IOException) { null })
-    }
-
+    /** Uma falha ao gravar não pode parar a leitura do carro: a busca segue com o que está na memória. */
     @Synchronized fun guardar(ctx: Context, carro: Long, daVez: Int, e: EstadoBusca, linha: String?) {
         if (daVez != vez) return
-        val antes = estado(ctx, carro)
-        estados[carro] = e
+        val c = de(ctx, carro)
+        val antes = c.estado
+        c.estado = e
         if (e.rodadas != antes.rodadas || e.falhas != antes.falhas || e.fim != antes.fim) Diario.anotar("Busca da mistura: ${e.texto()}")
         try {
-            pasta(ctx).mkdirs()
-            if (linha != null) respostas(ctx, carro).let { f ->
-                if (f.length() > LIMITE) f.writeText(f.readText().takeLast(LIMITE / 2).substringAfter('\n'))
-                f.appendText("$linha\n")
-            }
-            situacao(ctx, carro).writeText(e.texto())
+            if (linha != null) c.arquivo.anotar(linha)
+            if (e.texto() != antes.texto()) c.arquivo.guardar(e)
         } catch (x: IOException) { Diario.falha("Não consegui guardar a busca da mistura", x) }
     }
 
@@ -54,8 +50,11 @@ object Busca {
         vez++
     }
 
+    /** O carro foi excluído. */
+    @Synchronized fun esquecer(ctx: Context, carro: Long) { de(ctx, carro).arquivo.apagar(); carros.remove(carro); vez++ }
+
     /** Os dados do app foram trocados pelos de um backup, que pode ser de outros carros. */
-    @Synchronized fun apagar(ctx: Context) { pasta(ctx).deleteRecursively(); estados.clear(); vez++ }
+    @Synchronized fun apagar(ctx: Context) { pasta(ctx).deleteRecursively(); carros.clear(); vez++ }
 
     /** O que o app sabe do tanque no começo de cada rodada, para comparar com as respostas. */
     fun contexto(leitor: String): String {
@@ -70,6 +69,6 @@ object Busca {
         append("abastecimento_ms;litros;combustivel;etanol_pct;encheu\n")
         for (s in Central.banco.abastecimentos(c.id)) s.dados.let { append("${it.tMs};${it.litros};${it.combustivel};${it.etanolPct};${it.encheu}\n") }
         append("\nt_ms;rodada;pergunta;rpm;pressao_kpa;ar_c;resposta\n")
-        append(synchronized(this@Busca) { try { respostas(ctx, c.id).readText() } catch (_: IOException) { "" } })
+        append(synchronized(this@Busca) { de(ctx, c.id).arquivo.respostas() })
     }
 }

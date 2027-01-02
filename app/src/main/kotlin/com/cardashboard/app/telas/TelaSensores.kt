@@ -37,7 +37,7 @@ class TelaSensores(t: MainActivity) : Tela(t) {
         estado.text = when { prog != null -> "Testando: $prog%"; !pronto -> Central.conexao.texto + ". Conecte o leitor para testar."; else -> "" }
         estado.visibility = if (estado.text.isEmpty()) View.GONE else View.VISIBLE
         val carro = Central.carro.id
-        busca.text = if (Central.config.buscaMistura) Busca.estado(tela, carro).resumo() else "Desligada em Ajustes."
+        busca.text = if (Central.config.buscaMistura) Busca.estado(tela, carro).resumo(System.currentTimeMillis()) else "Desligada em Ajustes."
         enviar.visibility = if (Busca.temRespostas(tela, carro)) View.VISIBLE else View.GONE
         val r = Central.relatorio
         if (r != null && r !== mostrado) { mostrado = r; preencher(r) }
