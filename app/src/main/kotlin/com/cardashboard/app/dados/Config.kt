@@ -10,9 +10,9 @@ enum class ModoCartao(val nome: String) {
     M1("M1: sem áudio"), M2("M2: áudio em silêncio"), M3("M3: assume o áudio")
 }
 
-/** As quatro abas da central, na ordem em que aparecem (RF-11). Sem [trip], é a temperatura do ar. */
+/** As quatro abas da central, na ordem em que aparecem (RF-11). Sem [trip], é a temperatura externa. */
 enum class Vista(val nome: String, val trip: TipoTrip?) {
-    VIAGEM("Viagem", TipoTrip.A), TANQUE("Tanque", TipoTrip.B), TOTAL("Total", TipoTrip.GERAL), AR("Ar", null);
+    VIAGEM("Viagem", TipoTrip.A), TANQUE("Tanque", TipoTrip.B), TOTAL("Total", TipoTrip.GERAL), AR("Externa", null);
 
     fun proxima() = entries[(ordinal + 1) % entries.size]
 

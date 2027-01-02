@@ -84,8 +84,8 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 
 | Código | Requisito | Critério de aceite |
 | --- | --- | --- |
-| RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Consumo instantâneo como título e, abaixo, média e km, ou autonomia no Tanque, em texto do Android Auto. Medidor com a marca da média e nome da vista na metade de cima, em tons claros. Ao lado do pausar, um botão troca entre Viagem, Tanque e Total e outro mostra a temperatura do ar. Sem linha de tempo, anterior e próxima |
-| RF-11 | Mostrar Viagem, Tanque, Total e Ar em abas ao abrir o app na central, cada uma com quatro blocos na mesma linha, sem rolar | Cada aba mostra os números que importam para ela ([detalhes](carro/spec.md)). Tocar em um bloco leva aquela vista para o cartão da tela inicial; os números se atualizam em até 5 s, sem piscar |
+| RF-10 | Mostrar o consumo no cartão de mídia do Android Auto | Consumo instantâneo como título e, abaixo, média e km, ou autonomia no Tanque, em texto do Android Auto. Medidor com a marca da média e nome da vista na metade de cima, em tons claros. Ao lado do pausar, um botão troca entre Viagem, Tanque e Total e outro mostra a temperatura externa. Sem linha de tempo, anterior e próxima |
+| RF-11 | Mostrar Viagem, Tanque, Total e Externa em abas ao abrir o app na central, cada uma com quatro blocos na mesma linha, sem rolar | Cada aba mostra os números que importam para ela ([detalhes](carro/spec.md)). Tocar em um bloco leva aquela vista para o cartão da tela inicial; os números se atualizam em até 5 s, sem piscar |
 | RF-12 | Ligar e desligar o cartão de mídia sem parar a gravação | Ao desligar, os controles da música voltam ao cartão. O pausar da central vale só até a próxima partida; desligar de vez é em Ajustes |
 | RF-13 | Oferecer as quatro vistas como widget | Botões próprios trocam de vista quando há espaço; em tamanho pequeno, o toque troca. Aparece ao lado do mapa do Android Auto quando o recurso existir no celular |
 
@@ -102,7 +102,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | RF-20 | Configurar o percentual de etanol na gasolina comum e na premium | Vale do próximo abastecimento em diante. Ao mudar de 30% para 32%, abastecimentos, viagens e custos anteriores ficam idênticos |
 | RF-21 | Cadastrar mais de um carro, cada um com nome, capacidade do tanque e cilindrada | Trips, abastecimentos, histórico e calibração ficam separados por carro; trocar de carro não altera os dados do outro |
 | RF-22 | Registrar conexões e falhas no celular para diagnóstico | O motorista compartilha o registro em Ajustes; nada é enviado sozinho e endereços de Bluetooth não são gravados |
-| RF-23 | Mostrar a temperatura do ar de admissão (PID 0F) | Valor atual, mínima, máxima e média da viagem, na central, no widget e no celular. Só informa, sem alerta. Mostra traço quando o carro não informar |
+| RF-23 | Mostrar a temperatura externa (PID 46) | Valor atual, mínima, máxima e média da viagem, na central, no widget e no celular. Só informa, sem alerta. Mostra traço quando o carro não informar; a do ar de admissão nunca entra no lugar |
 
 ### Manutenção e backup
 
@@ -134,7 +134,7 @@ MAF em g/s, λ é a relação comandada (PID 44, ou 1 se não houver), AFR é a 
 MAF = \frac{RPM \times MAP \times V_d \times VE \times 28{,}97}{120 \times 8{,}314 \times T}
 ```
 
-MAP em kPa, V\_d é a cilindrada em litros, VE é a eficiência volumétrica e T é a temperatura do ar em kelvin.
+MAP em kPa, V\_d é a cilindrada em litros, VE é a eficiência volumétrica e T é a temperatura do ar de admissão (PID 0F) em kelvin.
 
 - **Mistura:** o percentual vem do carro (PID 52) quando a leitura for confiável; senão, da média ponderada do que há no tanque. AFR e ρ saem desse percentual. Um valor do carro que não muda após trocar de combustível é descartado. A gasolina brasileira já contém etanol; o padrão inicial é 32% na comum e aditivada e 25% na premium ([regra em vigor desde 1º de agosto de 2026](https://biocombustiveisnews.com.br/e32-por-que-essa-medida-e-tao-importante-para-o-setor-de-biocombustiveis/), temporária). Cada abastecimento grava o percentual vigente no dia, e o app soma os litros de etanol e de gasolina no tanque. Assim, a sobra antiga mantém o percentual com que entrou.
 - **Referências iniciais aproximadas:** AFR de 14,7 para gasolina pura e 9,0 para etanol puro.

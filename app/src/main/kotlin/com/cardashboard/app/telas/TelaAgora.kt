@@ -15,7 +15,7 @@ import com.cardashboard.nucleo.contratos.Trip
 import com.cardashboard.nucleo.trips.Historico
 import com.cardashboard.nucleo.trips.MotorConsumo
 
-/** Consumo agora e, juntos na mesma tela, viagem, tanque, total e temperatura do ar. */
+/** Consumo agora e, juntos na mesma tela, viagem, tanque, total e temperatura externa. */
 class TelaAgora(t: MainActivity) : Tela(t) {
     private val nome = t.titulo("")
     private val conexao = t.texto("", 16f, forte = true)
@@ -26,7 +26,7 @@ class TelaAgora(t: MainActivity) : Tela(t) {
     private val viagem = Bloco("Viagem", R.drawable.ic_viagem, Tema.azul, TipoTrip.A)
     private val tanque = Bloco("Tanque", R.drawable.ic_tanque, Tema.azul, TipoTrip.B)
     private val total = Bloco("Total", R.drawable.ic_total, Tema.azul, TipoTrip.GERAL)
-    private val ar = Bloco("Ar de admissão", R.drawable.ic_ar, Tema.CORAL, null)
+    private val ar = Bloco("Temperatura externa", R.drawable.ic_ar, Tema.CORAL, null)
     private val nivel = NivelTanque(t)
     private val mistura = t.texto("", 16f, Tema.suave)
     private val calor = ProporcaoView(t, Tema.quente, Tema.BOTAO).apply { background = forma(context, Tema.BOTAO, 5); clipToOutline = true }
@@ -82,7 +82,11 @@ class TelaAgora(t: MainActivity) : Tela(t) {
 
         ar.valor(Formato.n(p.ar.agoraC, 0), "°C")
         val ligado = p.estado == EstadoMotor.ANDANDO || p.estado == EstadoMotor.PARADO || p.estado == EstadoMotor.CORTE
-        ar.sub(if (p.ar.minC == null) (if (ligado) "O carro não informa" else "Aparece com o motor ligado") else "${if (andamento) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C")
+        ar.sub(when {
+            p.ar.minC != null -> "${if (andamento) "Nesta" else "Na última"} viagem: ${Formato.n(p.ar.minC, 0)} a ${Formato.n(p.ar.maxC, 0)} °C"
+            p.ar.agoraC != null -> "Mín. e máx. só na viagem"
+            else -> if (ligado) "O carro não informa" else "Aparece com o motor ligado"
+        })
         calor.fracao = (p.ar.agoraC ?: 0.0) / Conteudo.AR_MAXIMO
         conectar.visibility = if (c == Conexao.DESCONECTADO && Central.config.leitor != null) View.VISIBLE else View.GONE
     }

@@ -7,7 +7,7 @@ import com.cardashboard.nucleo.calculo.JanelaInstantanea
 import com.cardashboard.nucleo.calculo.Mistura
 import com.cardashboard.nucleo.calculo.Tanque
 import com.cardashboard.nucleo.contratos.Abastecimento
-import com.cardashboard.nucleo.contratos.ArAdmissao
+import com.cardashboard.nucleo.contratos.ArExterno
 import com.cardashboard.nucleo.contratos.Carro
 import com.cardashboard.nucleo.contratos.EstadoMotor
 import com.cardashboard.nucleo.contratos.Formula
@@ -39,7 +39,7 @@ data class EstadoCarro(
     val referenciaBrutoL: Double? = null,
     /** O motorista ajustou a mistura do tanque depois do último abastecimento. */
     val etanolManual: Boolean = false,
-    /** Temperatura do ar na viagem atual. */
+    /** Temperatura externa na viagem atual. */
     val ar: FaixaAr? = null,
 )
 
@@ -105,7 +105,8 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             estado = estado.copy(ultimoMotorMs = l.tMs)
             medirAr(l)
         }
-        arAgoraC = l.arC
+        // Uma falha isolada não apaga a temperatura; o carro todo calado, sim.
+        arAgoraC = l.externaC.takeIf { l.rpm != null || l.velocidadeKmH != null }
         acumular(l, vz.litrosHora, vz.formula == Formula.VAZAO || usaCarro || estado.etanolManual)
         conferirEtanol()
 
@@ -118,7 +119,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
 
     /** Só com o motor ligado: um carro parado ao sol não diz nada sobre a viagem. */
     private fun medirAr(l: Leitura) {
-        val c = l.arC ?: return
+        val c = l.externaC ?: return
         val dt = l.tMs - (anterior?.tMs ?: l.tMs)
         estado = estado.copy(ar = (estado.ar ?: FaixaAr(c, c)).mais(c, if (dt in 1..FALHA_MS) dt / 1000.0 else 0.0))
     }
@@ -253,6 +254,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     }
 
     fun atualizarPainel(semDados: Boolean = false) {
+        if (semDados) arAgoraC = null
         painel = if (semDados) montar(EstadoMotor.SEM_DADOS, null, null)
         else montar(painel.estado, painel.kmL, painel.litrosHora, painel.formula)
     }
@@ -285,7 +287,7 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             etanolPct = etanolFracao * 100, origemMistura = if (usaCarro) OrigemMistura.CARRO else OrigemMistura.ESTIMATIVA,
             etanolLidoPct = lido, misturaDivergente = lido != null && abs(lido - estimado) > 10,
             autonomiaKm = estado.tanque.litros?.let { l -> media?.times(l) }, litrosTanque = estado.tanque.litros,
-            ar = ArAdmissao(arAgoraC.takeIf { e != EstadoMotor.SEM_DADOS }, estado.ar?.minC, estado.ar?.maxC, estado.ar?.mediaC),
+            ar = ArExterno(arAgoraC, estado.ar?.minC, estado.ar?.maxC, estado.ar?.mediaC),
         )
     }
 

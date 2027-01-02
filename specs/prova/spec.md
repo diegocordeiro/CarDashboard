@@ -70,11 +70,12 @@ Uma tela no celular conecta ao ELM327 pareado e gera um relatório.
 | 0B | MAP | Fórmula 3 |
 | 0C | RPM | Motor ligado e fórmula 3 |
 | 0D | Velocidade | Distância |
-| 0F | Temperatura do ar | Fórmula 3 |
+| 0F | Temperatura do ar de admissão | Fórmula 3 |
 | 10 | MAF | Fórmula 2 |
 | 11 | Borboleta | Corte de combustível |
 | 2F | Nível do tanque | Autonomia |
 | 44 | Relação ar-combustível comandada | Fórmula 2 |
+| 46 | Temperatura externa | Vista Externa (RF-23) |
 | 51, 52 | Tipo de combustível e % de etanol | Mistura |
 | 5E | Vazão de combustível | Fórmula 1 |
 | 31, A6 | Distância desde que as falhas foram apagadas e hodômetro | Só no teste, para saber se o app pode conferir o hodômetro sozinho (RF-25) |

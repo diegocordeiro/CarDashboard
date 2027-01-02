@@ -24,6 +24,7 @@ data class Leitura(
     val rpm: Double? = null,
     val mafGs: Double? = null,
     val mapKpa: Double? = null,
+    /** Ar de admissão, esquentado pelo motor. Só serve para a fórmula MAP. */
     val arC: Double? = null,
     val lambda: Double? = null,
     val vazaoLh: Double? = null,
@@ -31,6 +32,8 @@ data class Leitura(
     val estadoInjecao: Int? = null,
     val nivelTanquePct: Double? = null,
     val etanolPct: Double? = null,
+    /** Temperatura fora do carro (RF-23). */
+    val externaC: Double? = null,
 )
 
 data class Carro(
@@ -67,8 +70,8 @@ data class Trip(
     )
 }
 
-/** Temperatura do ar que entra no motor, em °C, com a faixa da viagem atual (RF-23). Só informa, sem alerta. */
-data class ArAdmissao(val agoraC: Double? = null, val minC: Double? = null, val maxC: Double? = null, val mediaC: Double? = null)
+/** Temperatura fora do carro, em °C, com a faixa da viagem atual (RF-23). Só informa, sem alerta. */
+data class ArExterno(val agoraC: Double? = null, val minC: Double? = null, val maxC: Double? = null, val mediaC: Double? = null)
 
 data class Abastecimento(
     val tMs: Long,
@@ -95,7 +98,7 @@ data class Painel(
     val misturaDivergente: Boolean = false,
     val autonomiaKm: Double? = null,
     val litrosTanque: Double? = null,
-    val ar: ArAdmissao = ArAdmissao(),
+    val ar: ArExterno = ArExterno(),
 ) {
     fun trip(t: TipoTrip) = when (t) { TipoTrip.A -> a; TipoTrip.B -> b; TipoTrip.GERAL -> geral }
 }
