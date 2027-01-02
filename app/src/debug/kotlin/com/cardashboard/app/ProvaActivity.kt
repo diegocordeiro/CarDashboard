@@ -41,7 +41,7 @@ open class ProvaActivity : Activity() {
     }
     private fun imagens() {
         val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF262A31.toInt()); setPadding(0, 90, 0, 0) }
-        val base = Painel(EstadoMotor.ANDANDO, 12.4, 3.0, Formula.MAP, Trip(42.1, 3.9, 24.0, 1), Trip(263.0, 27.4, 170.0, 1), Trip(4079.0, 412.0, 2550.0, 1), autonomiaKm = 293.0, litrosTanque = 30.6, ar = ArExterno(30.0, 27.0, 33.0, 29.6))
+        val base = Painel(EstadoMotor.ANDANDO, 12.4, 3.0, Formula.MAP, Trip(42.1, 3.9, 24.0, 1), Trip(263.0, 27.4, 170.0, 1), Trip(4079.0, 412.0, 2550.0, 1), autonomiaKm = 293.0, litrosTanque = 30.6, etanolPct = 34.0, ar = ArExterno(30.0, 27.0, 33.0, 29.6))
         if (intent.getStringExtra("p") == "1") {
             val c = Conteudo(base, 58.0, "Sem dados do carro")
             Vista.entries.forEach { v -> linha(l, 300, *c.blocos(v).map { Desenho.bloco(this, it) to it.legenda }.toTypedArray()) }

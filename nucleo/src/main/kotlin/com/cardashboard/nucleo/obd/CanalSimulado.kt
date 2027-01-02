@@ -13,6 +13,7 @@ class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Doub
     var rpm = 0.0; private set
     var maf = 0.0; private set
     private var corte = false
+    private var soMotor = false
 
     private fun atualizar() {
         val s = ((relogio() - inicio) / 1000.0) % 180
@@ -34,6 +35,9 @@ class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Doub
         val r = when (comando) {
             "ATZ", "ATI" -> "ELM327 v1.5"
             "ATRV" -> "14.1V"
+            "ATDPN" -> "A6"
+            PoliticaComandos.SO_MOTOR -> { soMotor = true; "OK" }
+            PoliticaComandos.TODOS_OS_MODULOS -> { soMotor = false; "OK" }
             "0100" -> "4100" + mapa(0x00)
             "0120" -> "4120" + mapa(0x20)
             "0140" -> "4140" + mapa(0x40)
@@ -46,6 +50,9 @@ class CanalSimulado(private val relogio: () -> Long, private val etanolPct: Doub
             "0144" -> "4144" + w(32768.0)
             "0146" -> "4146" + b(70.0 + 3 * sin((relogio() - inicio) / 1000.0 * PI / 300)) // 27 a 33 °C
             "0152" -> if (etanolPct == null) "NO DATA" else "4152" + b(etanolPct * 2.55)
+            // Uma central inventada, para a busca da mistura ter o que achar: o etanol está no primeiro byte do 22E005.
+            "2101" -> if (soMotor) "00E\r0:6101D9ED7000\r1:" + b(rpm / 40) + b(velocidade) + "000C168D00" else "NO DATA"
+            "22E005" -> if (soMotor) "62E005" + b((etanolPct ?: 34.0) * 2.55) + "00" else "NO DATA"
             "0902" -> "014\r0:490201394248\r1:53553030303030\r2:30303030303030"
             else -> if (comando.startsWith("AT")) "OK" else "NO DATA"
         }

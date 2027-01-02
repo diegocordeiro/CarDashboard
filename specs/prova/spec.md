@@ -98,6 +98,8 @@ O app procura a mistura no carro antes de depender dos abastecimentos, nesta ord
 2. `220052`: a mesma informação no modo de leitura do fabricante (modo 22). Consultar só com o carro parado. Resposta negativa ou `NO DATA` significa ausente.
 3. Abastecimentos informados pelo motorista, a partir da etapa 2.
 
+Sem resposta nas duas primeiras, o app também procura a mistura entre outras perguntas de leitura ao motor ([busca da mistura](../mistura/spec.md)).
+
 O PID 51 informa só o tipo de combustível, não a proporção. As correções 06 e 07 são gravadas para análise, mas não viram percentual: a central pode já ter absorvido a mistura no próprio aprendizado, e falhas do motor também as alteram.
 
 Um valor lido do carro começa como **a confirmar**. Só vira confiável se acompanhar a mudança depois de um abastecimento com outro combustível. Valor fixo em 0% ou 100% não é aceito sem essa confirmação.

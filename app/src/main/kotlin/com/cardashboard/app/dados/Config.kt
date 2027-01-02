@@ -34,6 +34,10 @@ class Config(ctx: Context) {
     var conectarSozinho: Boolean
         get() = p.getBoolean("conectarSozinho", true)
         set(v) = p.edit().putBoolean("conectarSozinho", v).apply()
+    /** Perguntar ao motor, com o carro parado, qual é a mistura (RF-15). */
+    var buscaMistura: Boolean
+        get() = p.getBoolean("buscaMistura", true)
+        set(v) = p.edit().putBoolean("buscaMistura", v).apply()
     var cartaoAtivo: Boolean
         get() = p.getBoolean("cartaoAtivo", true)
         set(v) = p.edit().putBoolean("cartaoAtivo", v).apply()

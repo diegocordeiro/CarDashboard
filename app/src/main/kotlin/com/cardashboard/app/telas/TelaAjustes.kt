@@ -12,6 +12,7 @@ import com.cardashboard.app.Central
 import com.cardashboard.app.dados.ModoCartao
 import com.cardashboard.app.painel.Formato
 import com.cardashboard.app.servico.Backup
+import com.cardashboard.app.servico.Busca
 import com.cardashboard.app.servico.ColetaService
 import com.cardashboard.app.servico.Diario
 import com.cardashboard.nucleo.contratos.Carro
@@ -56,6 +57,8 @@ class TelaAjustes(t: MainActivity) : Tela(t) {
                 cheio(texto("Leitor", 20f, forte = true))
                 cheio(opcao("Leitor OBD2", nomeBluetooth(cfg.leitor)) { escolherBluetooth("Escolha o leitor") { ColetaService.parar(tela); cfg.leitor = it; recarregar() } })
                 cheio(chave("Conectar sozinho", cfg.conectarSozinho) { cfg.conectarSozinho = it })
+                cheio(chave("Buscar a mistura no carro", cfg.buscaMistura) { cfg.buscaMistura = it; if (it) Busca.recomecar(tela, Central.carro.id) })
+                cheio(texto("Com o carro parado, o app pergunta ao motor quanto etanol há no tanque. As respostas não entram no consumo.", 16f, Tema.suave))
                 cheio(opcao("Sensores do carro", "") { abrir { TelaSensores(tela) } })
                 cheio(opcao("Compartilhar diagnóstico", "") { diagnostico() })
                 cheio(opcao("Corrigir etanol no tanque", "${Formato.n(Central.painel.etanolPct, 0)}%") { etanolNoTanque() })

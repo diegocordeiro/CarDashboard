@@ -84,7 +84,9 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
 
     private val janela = JanelaInstantanea()
     private var anterior: Leitura? = null
-    private var vazaoAnterior: Double? = null
+    /** A última leitura com velocidade e vazão, de onde a conta continua. */
+    private var completa: Leitura? = null
+    private var vazaoCompleta = 0.0
     private var arAgoraC: Double? = null
     var painel: Painel = montar(EstadoMotor.SEM_DADOS, null, null)
         private set
@@ -105,12 +107,12 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
             estado = estado.copy(ultimoMotorMs = l.tMs)
             medirAr(l)
         }
-        arAgoraC = l.externaC
+        // Uma falha isolada não apaga a temperatura; o carro todo calado, sim.
+        arAgoraC = l.externaC.takeIf { l.rpm != null || l.velocidadeKmH != null }
         acumular(l, vz.litrosHora, vz.formula == Formula.VAZAO || usaCarro || estado.etanolManual)
         conferirEtanol()
 
         anterior = l
-        vazaoAnterior = vz.litrosHora
         val kmL = if (vz.estado == EstadoMotor.ANDANDO) janela.kmL() else null
         painel = montar(vz.estado, kmL, vz.litrosHora, vz.formula)
         return Processado(painel, encerrada)
@@ -124,15 +126,17 @@ class MotorConsumo(var carro: Carro, var estado: EstadoCarro = EstadoCarro()) {
     }
 
     private fun acumular(l: Leitura, vazao: Double?, direto: Boolean) {
-        val p = anterior ?: return
+        val v1 = l.velocidadeKmH
+        // Km e litros entram juntos, senão a média ficaria distorcida. Com uma resposta perdida, espera a próxima leitura completa.
+        if (v1 == null || vazao == null) return
+        val p = completa
+        val vz0 = vazaoCompleta
+        completa = l
+        vazaoCompleta = vazao
+        val v0 = p?.velocidadeKmH ?: return
         val dt = l.tMs - p.tMs
         if (dt !in 1..FALHA_MS) { janela.limpar(); return } // não inventa dados em falhas
         val horas = dt / 3_600_000.0
-        val v1 = l.velocidadeKmH
-        val v0 = p.velocidadeKmH
-        val vz0 = vazaoAnterior
-        // Km e litros entram juntos, senão a média ficaria distorcida.
-        if (v0 == null || v1 == null || vz0 == null || vazao == null) return
         val km = (v0 + v1) / 2 * horas * carro.fatorDistancia
         val litros = (vz0 + vazao) / 2 * horas
         janela.somar(l.tMs, km, litros)

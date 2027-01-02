@@ -268,6 +268,7 @@ object Backup {
             // Sobras do banco antigo estragariam o novo.
             for (s in listOf("-wal", "-shm", "-journal")) File(atual.path + s).delete()
             config.trocar(ajustes.keys().asSequence().associateWith { ajustes.getString(it) }, j.getString("destino").ifEmpty { null }, j.getLong("feito"), j.getLong("bytes"))
+            Busca.apagar(ctx) // as respostas eram dos carros de antes
             File(ctx.filesDir, "$VOLTA.novo").let { if (it.isFile) it.renameTo(File(ctx.filesDir, VOLTA)) }
             marca.delete()
         } finally { pasta.deleteRecursively(); File(ctx.filesDir, "$VOLTA.novo").delete() }

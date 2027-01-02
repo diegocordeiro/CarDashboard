@@ -33,7 +33,7 @@ class TesteSensores(private val cliente: ClienteElm, private val relogio: () -> 
                 val v = pid.valor(bruto)
                 tentativas.merge(pid, 1, Int::plus)
                 if (v != null) valores.getOrPut(pid) { mutableListOf() } += v
-                csv.append("${t0 - inicio};${pid.comando};${bruto.replace(Regex("[\\r\\n>;]+"), " ").trim()};${v ?: ""};${t1 - t0}\n")
+                csv.append("${t0 - inicio};${pid.comando};${RespostaElm.emUmaLinha(bruto)};${v ?: ""};${t1 - t0}\n")
             }
             voltas++
             progresso(((relogio() - inicio) * 100 / duracaoMs).toInt().coerceAtMost(100))

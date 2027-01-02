@@ -6,6 +6,20 @@ import java.io.IOException
 interface Canal {
     @Throws(IOException::class)
     fun perguntar(comando: String): String
+
+    /** Com prazo curto: se o leitor não terminar, interrompe e devolve nulo. Falha só se ele não voltar a ficar pronto. */
+    @Throws(IOException::class)
+    fun perguntar(comando: String, limiteMs: Long): String? = perguntar(comando)
+}
+
+/** O que veio de uma pergunta feita só ao motor. */
+sealed interface RespostaMotor {
+    data class Texto(val bruto: String) : RespostaMotor
+    /** O carro não está parado, e a pergunta não foi feita. */
+    data object Andando : RespostaMotor
+    data object Demorou : RespostaMotor
+    /** O leitor não sabe mandar perguntas a um módulo só. */
+    data object LeitorRecusou : RespostaMotor
 }
 
 class ClienteElm(private val canal: Canal) {
@@ -47,6 +61,22 @@ class ClienteElm(private val canal: Canal) {
     fun vin(): String? = RespostaElm.vin(enviar(PoliticaComandos.VIN))
 
     fun tensao(): Double? = RespostaElm.tensao(enviar("ATRV"))
+
+    /** A rede do carro, no número do ELM327. Nulo se o leitor não souber dizer. */
+    fun rede(): Char? = enviar("ATDPN").uppercase().filter { it.isLetterOrDigit() }.removePrefix("A").singleOrNull()
+
+    /**
+     * Pergunta só ao motor, com o carro parado (RF-15). As leituras normais vão para todos os módulos: o endereço
+     * padrão volta antes de qualquer outra coisa e, se o leitor não confirmar, ele é reiniciado.
+     */
+    fun perguntarAoMotor(comando: String, limiteMs: Long): RespostaMotor {
+        if (ler(Pid.VELOCIDADE) != 0.0) return RespostaMotor.Andando // a última leitura normal pode ter até 1 s
+        PoliticaComandos.exigir(comando, carroParado)
+        val r = if ("OK" !in enviar(PoliticaComandos.SO_MOTOR)) RespostaMotor.LeitorRecusou
+        else canal.perguntar(comando, limiteMs)?.let { RespostaMotor.Texto(it) } ?: RespostaMotor.Demorou
+        if ("OK" !in enviar(PoliticaComandos.TODOS_OS_MODULOS)) iniciar()
+        return r
+    }
 
     /** Etanol pelo modo do fabricante. Só responde com o carro comprovadamente parado. */
     fun etanolFabricante(): Double? {

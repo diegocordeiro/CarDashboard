@@ -17,21 +17,40 @@ class CanalBluetooth private constructor(private val socket: BluetoothSocket) : 
     private val saida = socket.outputStream
 
     override fun perguntar(comando: String): String = comPrazo(socket, 25_000) {
+        escrever(comando)
+        // Ao procurar o protocolo do carro, na primeira consulta ou depois de uma pausa, o leitor demora mais.
+        lerAtePronto(if (comando == "0100") LENTO_MS else 5_000, LENTO_MS) ?: throw IOException("O leitor não respondeu a $comando")
+    }
+
+    override fun perguntar(comando: String, limiteMs: Long): String? = comPrazo(socket, 25_000) {
+        escrever(comando)
+        lerAtePronto(limiteMs, limiteMs) ?: run {
+            // Qualquer caractere interrompe o que o leitor estiver fazendo, e ele ignora o espaço se já estiver livre.
+            saida.write(' '.code); saida.flush()
+            lerAtePronto(1_000, 1_000) ?: throw IOException("O leitor travou em $comando")
+            null
+        }
+    }
+
+    private fun escrever(comando: String) {
         while (entrada.available() > 0) entrada.read() // descarta sobra da resposta anterior
         saida.write("$comando\r".toByteArray(Charsets.US_ASCII)); saida.flush()
+    }
+
+    /** O texto até o leitor ficar pronto, ou nulo se o prazo acabar antes. [procurandoMs] vale se ele avisar que procura a rede do carro. */
+    private fun lerAtePronto(limiteMs: Long, procurandoMs: Long): String? {
         val inicio = SystemClock.elapsedRealtime()
-        // Ao procurar o protocolo do carro, na primeira consulta ou depois de uma pausa, o leitor demora mais.
-        var limite = inicio + if (comando == "0100") LENTO_MS else 5_000
+        var limite = inicio + limiteMs
         val sb = StringBuilder()
         while (SystemClock.elapsedRealtime() < limite) {
             if (entrada.available() == 0) { Thread.sleep(4); continue }
             val b = entrada.read()
             if (b < 0) throw IOException("O leitor encerrou a conexão")
-            if (b == '>'.code) return@comPrazo sb.toString()
+            if (b == '>'.code) return sb.toString()
             sb.append(b.toChar())
-            if (sb.length == PROCURANDO.length && sb.startsWith(PROCURANDO)) limite = inicio + LENTO_MS
+            if (sb.length == PROCURANDO.length && sb.startsWith(PROCURANDO)) limite = inicio + procurandoMs
         }
-        throw IOException("O leitor não respondeu a $comando")
+        return null
     }
 
     override fun close() = fechar(socket)

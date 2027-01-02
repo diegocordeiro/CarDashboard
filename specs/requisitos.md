@@ -66,7 +66,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | Código | Requisito | Critério de aceite |
 | --- | --- | --- |
 | RF-01 | Conectar sozinho ao ELM327 já pareado quando o motorista entra no carro | Dados chegam em até 30 s após a partida, sem abrir o app |
-| RF-02 | Reconectar após queda do Bluetooth | Nova tentativa em até 10 s; o trecho sem dados fica marcado na viagem |
+| RF-02 | Reconectar após queda do Bluetooth | Nova tentativa em até 10 s; o trecho sem dados fica marcado na viagem. Uma resposta perdida no meio da leitura não tira km nem litros da viagem |
 | RF-03 | Detectar os sensores disponíveis e escolher a melhor fórmula | Detecta sem perguntar ao motorista, testa se o valor muda com o motor e mostra a fórmula em uso no diagnóstico |
 | RF-04 | Avisar quando não conseguir conectar | A mensagem sugere fechar o Car Scanner ou conferir o leitor |
 
@@ -94,7 +94,7 @@ Cada requisito tem um código fixo, usado nas specs, nos testes e nos commits. T
 | Código | Requisito | Critério de aceite |
 | --- | --- | --- |
 | RF-14 | Registrar abastecimento: litros, tipo, preço e se encheu o tanque | No máximo 4 campos; pode ser corrigido ou excluído depois |
-| RF-15 | Obter a mistura do carro e, em paralelo, estimá-la pelos abastecimentos | Mostra o percentual e a origem (carro, estimativa ou manual); avisa se carro e estimativa diferirem mais de 10 pontos |
+| RF-15 | Obter a mistura do carro e, em paralelo, estimá-la pelos abastecimentos | Mostra o percentual e a origem (carro, estimativa ou manual); avisa se carro e estimativa diferirem mais de 10 pontos. Se o carro não informar pelas consultas comuns, procura a resposta no motor, com o carro parado e sem mexer no cálculo ([detalhes](mistura/spec.md)) |
 | RF-16 | Calibrar o cálculo entre dois tanques cheios | Mostra litros calculados, litros da bomba e a correção proposta |
 | RF-17 | Calcular custo por viagem, por tanque e por km | Usa o preço médio do combustível que está no tanque |
 | RF-18 | Estimar a autonomia restante | Mostra um valor aproximado e some se faltar tanque cheio de referência |
@@ -140,7 +140,7 @@ MAP em kPa, V\_d é a cilindrada em litros, VE é a eficiência volumétrica e T
 - **Referências iniciais aproximadas:** AFR de 14,7 para gasolina pura e 9,0 para etanol puro.
 - **Distância:** soma da velocidade (PID 0D) no tempo, com fator de correção pelo hodômetro.
 - **Corte de combustível:** em desaceleração com injeção cortada, o consumo é zero, mesmo com ar passando pelo motor.
-- **Falhas de leitura:** intervalos acima de 5 s não são preenchidos com valores inventados.
+- **Falhas de leitura:** intervalos acima de 5 s não são preenchidos com valores inventados. Quando o leitor perde uma resposta, a conta vai da última leitura completa à próxima, se o intervalo for de até 5 s.
 - **Autonomia:** litros restantes × média recente. Os litros restantes partem do último tanque cheio.
 
 ## Requisitos não funcionais
@@ -153,7 +153,7 @@ As metas são propostas iniciais e devem ser revistas após o teste no carro.
 | RNF-02 | Atualização | Velocidade e ar lidos ao menos 1 vez por segundo; cartão atualizado a cada 1 a 3 s |
 | RNF-03 | Segurança ao dirigir | Em cada vista, no máximo 1 medidor e 4 blocos; nada pisca e nada exige digitação |
 | RNF-04 | Legibilidade | Tema escuro, que não ofusca à noite; contraste mínimo de 4,5:1, sem depender só da cor |
-| RNF-05 | Só leitura | O app nunca apaga falhas nem envia comandos que alterem o carro |
+| RNF-05 | Só leitura | O app nunca apaga falhas nem envia comandos que alterem o carro. O que ele pode perguntar está em listas fechadas no código |
 | RNF-06 | Confiabilidade | Se o app fechar, perde no máximo 10 s de dados |
 | RNF-07 | Bateria do carro | Consultas ao carro param em até cerca de 1 min após o motor desligar. Voltam só com sinal de uso: tensão da bateria subindo ou Android Auto ligado |
 | RNF-08 | Bateria do celular | Até 5% por hora em uso, sem contar o Android Auto |
