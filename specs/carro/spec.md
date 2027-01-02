@@ -30,6 +30,7 @@ O Android Auto escurece a imagem, corta as laterais e escreve na metade de baixo
 | Externa | temperatura agora, com medidor | mínima | máxima | média |
 
 - Nome, número e unidade ficam dentro do bloco. O texto embaixo, do Android Auto, dá o contexto: "acima da média", "31 de 58 L".
+- Na aba Tanque, o texto embaixo da média diz quanto etanol há no tanque: "~34% de etanol" na estimativa pelos abastecimentos e "34% de etanol" quando o carro informar (RF-15).
 - "Acima" e "abaixo da média" usam a mesma margem de 5% das viagens (RF-19).
 - Sem autonomia, o bloco diz o que falta: a capacidade do tanque ou um tanque cheio.
 - O R$ por km divide o custo pelos km rodados desde que o app conhece o preço.
